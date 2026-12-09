@@ -1,0 +1,23 @@
+QWidget { font-size: 10pt; color: #1f2933; }
+QMainWindow, QStackedWidget > QWidget { background: #f5f7fa; }
+QListWidget#nav { background: #1f3a52; color: #e4ebf2; border: none; padding-top: 12px; font-size: 10.5pt; }
+QListWidget#nav::item { padding: 10px 16px; border-left: 3px solid transparent; }
+QListWidget#nav::item:selected { background: #2f5677; color: #ffffff; border-left: 3px solid #f2b134; }
+QListWidget#nav::item:disabled { color: #7f95a8; }
+QLabel#pageTitle { font-size: 16pt; font-weight: 600; color: #1f3a52; padding-bottom: 4px; }
+QLabel#statusText { color: #2f6690; font-weight: 600; }
+QFrame#card { background: #ffffff; border: 1px solid #d9e2ec; border-radius: 6px; }
+QLabel#cardValue { font-size: 15pt; font-weight: 600; color: #1f3a52; }
+QLabel#cardTitle { color: #52606d; font-size: 9pt; }
+QFrame#dropArea { background: #ffffff; border: 2px dashed #9fb3c8; border-radius: 10px; }
+QLabel#dropLabel { color: #52606d; font-size: 12pt; }
+QPushButton { background: #ffffff; border: 1px solid #bcccdc; border-radius: 4px; padding: 6px 14px; }
+QPushButton:hover { background: #f0f4f8; }
+QPushButton:disabled { color: #9aa5b1; }
+QPushButton#primary { background: #2f6690; color: #ffffff; border: 1px solid #2f6690; }
+QPushButton#primary:hover { background: #285780; }
+QTableView, QTableWidget, QTextEdit, QPlainTextEdit, QListWidget { background: #ffffff; border: 1px solid #d9e2ec; }
+QHeaderView::section { background: #f0f4f8; border: none; border-right: 1px solid #d9e2ec; border-bottom: 1px solid #d9e2ec; padding: 4px; font-weight: 600; }
+QTabWidget::pane { border: 1px solid #d9e2ec; background: #ffffff; }
+QTabBar::tab { padding: 6px 14px; background: #e4ebf2; border: 1px solid #d9e2ec; border-bottom: none; }
+QTabBar::tab:selected { background: #ffffff; }

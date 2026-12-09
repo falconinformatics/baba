@@ -1,0 +1,242 @@
+"""Descriptive statistics with explicit sample-size requirements.
+
+A statistic that cannot be computed reliably (too few observations, zero
+variance) is returned as ``None`` and the reason is added to ``notes``
+instead of producing ``nan`` or a misleading number.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from scipy import stats as sstats
+
+from baba.config import DEFAULT_CONFIG, BABAConfig
+
+
+def finite_values(series: pd.Series) -> tuple[np.ndarray, int]:
+    """Return finite float values of a numeric series and the count of +/-inf."""
+    non_null = series.dropna()
+    if non_null.empty:
+        return np.array([], dtype=float), 0
+    arr = non_null.to_numpy(dtype=float, na_value=np.nan)
+    inf_mask = np.isinf(arr)
+    arr = arr[~np.isnan(arr)]
+    return arr[np.isfinite(arr)], int(inf_mask.sum())
+
+
+def _num(value: Any) -> float | None:
+    if value is None:
+        return None
+    result = float(value)
+    return None if not np.isfinite(result) else result
+
+
+@dataclass
+class NumericStats:
+    count: int
+    infinite_count: int = 0
+    mean: float | None = None
+    median: float | None = None
+    mode: float | None = None
+    mode_frequency: int | None = None
+    std: float | None = None
+    variance: float | None = None
+    min: float | None = None
+    max: float | None = None
+    range: float | None = None
+    q1: float | None = None
+    q2: float | None = None
+    q3: float | None = None
+    iqr: float | None = None
+    skewness: float | None = None
+    kurtosis: float | None = None
+    zeros: int = 0
+    negatives: int = 0
+    notes: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def numeric_statistics(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> NumericStats:
+    """Descriptive statistics of the finite values of a numeric column.
+
+    ``std``/``variance`` use the sample estimator (ddof=1). Skewness and
+    excess kurtosis use the bias-corrected estimators (Fisher definition).
+    Infinite values are counted separately and excluded.
+    """
+    values, inf_count = finite_values(series)
+    n = int(values.size)
+    result = NumericStats(count=n, infinite_count=inf_count)
+    if inf_count:
+        result.notes.append(f"{inf_count} infinite value(s) excluded from statistics.")
+    if n < config.min_obs_mean:
+        result.notes.append("No finite values: statistics unavailable.")
+        return result
+
+    result.mean = _num(values.mean())
+    result.min = _num(values.min())
+    result.max = _num(values.max())
+    result.range = _num(values.max() - values.min())
+    q1, q2, q3 = np.percentile(values, [25, 50, 75])
+    result.q1, result.q2, result.q3 = _num(q1), _num(q2), _num(q3)
+    result.median = result.q2
+    result.iqr = _num(q3 - q1)
+    result.zeros = int((values == 0).sum())
+    result.negatives = int((values < 0).sum())
+
+    uniques, counts = np.unique(values, return_counts=True)
+    top = int(np.max(counts))
+    if top > 1:
+        modes = uniques[counts == top]
+        result.mode = _num(modes[0])
+        result.mode_frequency = top
+        if modes.size > 1:
+            result.notes.append(f"Multimodal: {modes.size} values share the highest frequency.")
+    elif n > 1:
+        result.notes.append("No repeated values: mode is not meaningful.")
+    else:
+        result.mode, result.mode_frequency = _num(values[0]), 1
+
+    constant = uniques.size == 1
+    if n >= config.min_obs_std:
+        result.variance = _num(values.var(ddof=1))
+        result.std = _num(values.std(ddof=1))
+    else:
+        result.notes.append(f"Standard deviation needs at least {config.min_obs_std} observations.")
+    if constant:
+        result.notes.append("Constant column: shape statistics are undefined.")
+        return result
+    if n >= config.min_obs_skew:
+        result.skewness = _num(sstats.skew(values, bias=False))
+    else:
+        result.notes.append(f"Skewness needs at least {config.min_obs_skew} observations.")
+    if n >= config.min_obs_kurtosis:
+        result.kurtosis = _num(sstats.kurtosis(values, fisher=True, bias=False))
+    else:
+        result.notes.append(f"Kurtosis needs at least {config.min_obs_kurtosis} observations.")
+    return result
+
+
+@dataclass
+class CategoricalStats:
+    distinct: int
+    top_values: list[tuple[str, int, float]]  # value, count, proportion of non-null
+    other_count: int
+    high_cardinality: bool
+    cardinality_ratio: float
+    truncated: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "distinct": self.distinct,
+            "top_values": [
+                {"value": v, "count": c, "proportion": p} for v, c, p in self.top_values
+            ],
+            "other_count": self.other_count,
+            "high_cardinality": self.high_cardinality,
+            "cardinality_ratio": self.cardinality_ratio,
+            "truncated": self.truncated,
+        }
+
+
+def categorical_statistics(
+    series: pd.Series,
+    config: BABAConfig = DEFAULT_CONFIG,
+    value_counts: pd.Series | None = None,
+) -> CategoricalStats:
+    """Bounded frequency table for a categorical/text column."""
+    counts = value_counts if value_counts is not None else safe_value_counts(series)
+    non_null = int(counts.sum())
+    distinct = len(counts)
+    limit = config.top_categories
+    top = counts.head(limit)
+    top_values = [
+        (str(value), int(count), float(count) / non_null if non_null else 0.0)
+        for value, count in top.items()
+    ]
+    ratio = distinct / non_null if non_null else 0.0
+    return CategoricalStats(
+        distinct=distinct,
+        top_values=top_values,
+        other_count=int(non_null - top.sum()),
+        high_cardinality=distinct > config.categorical_max_distinct
+        and ratio >= config.high_cardinality_ratio,
+        cardinality_ratio=ratio,
+        truncated=distinct > limit,
+    )
+
+
+def safe_value_counts(series: pd.Series) -> pd.Series:
+    """``value_counts`` that tolerates unhashable values (lists, dicts)."""
+    try:
+        return series.value_counts(dropna=True)
+    except TypeError:
+        return series.dropna().astype(str).value_counts()
+
+
+@dataclass
+class DatetimeStats:
+    valid_count: int
+    invalid_count: int
+    min: str | None
+    max: str | None
+    range_days: float | None
+    parsed_from_text: bool
+    format: str | None
+    ambiguous: bool = False
+    notes: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def datetime_statistics(
+    series: pd.Series, *, fmt: str | None = None, ambiguous: bool = False
+) -> DatetimeStats:
+    """Date range of a datetime column, or of a text column parsed with ``fmt``.
+
+    When the text format is ambiguous no parsing is done and only counts are
+    reported, so no day/month interpretation is assumed.
+    """
+    non_null = series.dropna()
+    parsed_from_text = not pd.api.types.is_datetime64_any_dtype(series.dtype)
+    notes: list[str] = []
+    if parsed_from_text:
+        if ambiguous or fmt is None:
+            notes.append(
+                "Date format is ambiguous (day/month order); range not computed. "
+                "Choose a format explicitly before parsing."
+            )
+            return DatetimeStats(
+                valid_count=0,
+                invalid_count=0,
+                min=None,
+                max=None,
+                range_days=None,
+                parsed_from_text=True,
+                format=None,
+                ambiguous=True,
+                notes=notes,
+            )
+        parsed = pd.to_datetime(non_null.astype(str).str.strip(), format=fmt, errors="coerce")
+    else:
+        parsed = non_null
+    valid = parsed.dropna()
+    if valid.empty:
+        return DatetimeStats(0, len(non_null), None, None, None, parsed_from_text, fmt, notes=notes)
+    lo, hi = valid.min(), valid.max()
+    return DatetimeStats(
+        valid_count=len(valid),
+        invalid_count=len(non_null) - len(valid),
+        min=str(lo),
+        max=str(hi),
+        range_days=float((hi - lo).total_seconds() / 86400.0),
+        parsed_from_text=parsed_from_text,
+        format=fmt,
+        notes=notes,
+    )
