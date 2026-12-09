@@ -220,6 +220,12 @@ class CleaningPage(Page):
         self.results: QTableView = make_table_view()
         results_layout.addWidget(self.results)
         splitter.addWidget(results_box)
+        # The plan tables are what the user works with; results stay compact
+        # until there is something to show (the splitter remains draggable).
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 4)
+        splitter.setStretchFactor(2, 2)
+        splitter.setSizes([230, 360, 250])
         self.layout_.addWidget(splitter, 1)
         self.plan = CleaningPlan()
 

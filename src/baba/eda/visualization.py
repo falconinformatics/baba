@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import io
+import warnings
 
 import matplotlib
 import numpy as np
@@ -248,7 +249,11 @@ def missing_matrix(df: pd.DataFrame, config: BABAConfig = DEFAULT_CONFIG) -> Fig
 def figure_to_base64(fig: Figure, dpi: int = 90) -> str:
     """PNG-encode a figure for embedding in HTML."""
     buffer = io.BytesIO()
-    fig.savefig(buffer, format="png", dpi=dpi)
+    with warnings.catch_warnings():
+        # Fonts lacking glyphs (e.g. CJK labels) render boxes; the values are still
+        # shown correctly in the report's tables, so the warning is only noise.
+        warnings.filterwarnings("ignore", message="Glyph .* missing from font")
+        fig.savefig(buffer, format="png", dpi=dpi)
     return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 

@@ -41,17 +41,23 @@ def _handle_failures(col: str, count: int, errors: str, what: str, warnings: lis
     warnings.append(f"{col!r}: {count} value(s) could not be converted and became missing.")
 
 
-def _to_numeric(series: pd.Series, thousands_separator: str | None) -> pd.Series:
+def _to_numeric(
+    series: pd.Series, thousands_separator: str | None, decimal_separator: str = "."
+) -> pd.Series:
     if ptypes.is_numeric_dtype(series.dtype) and not ptypes.is_bool_dtype(series.dtype):
         return series
-    values = series.astype(object).map(
-        lambda v: (
-            v.strip().replace(thousands_separator, "")
-            if isinstance(v, str) and thousands_separator
-            else (v.strip() if isinstance(v, str) else v)
-        )
-    )
-    return pd.to_numeric(values, errors="coerce")
+
+    def normalise(value: Any) -> Any:
+        if not isinstance(value, str):
+            return value
+        text = value.strip()
+        if thousands_separator:
+            text = text.replace(thousands_separator, "")
+        if decimal_separator != ".":
+            text = text.replace(decimal_separator, ".")
+        return text
+
+    return pd.to_numeric(series.astype(object).map(normalise), errors="coerce")
 
 
 def _to_boolean(series: pd.Series) -> pd.Series:
@@ -91,7 +97,12 @@ def _verify_type(df: pd.DataFrame, columns: list[str], params: dict[str, Any]) -
     label="Convert data type",
     description="Convert columns to numeric, integer, string, boolean or category.",
     requires_columns=True,
-    defaults={"target": "numeric", "errors": "raise", "thousands_separator": None},
+    defaults={
+        "target": "numeric",
+        "errors": "raise",
+        "thousands_separator": None,
+        "decimal_separator": ".",
+    },
     required_params=("target",),
     verify=_verify_type,
 )
@@ -100,7 +111,9 @@ def convert_type(
     columns: list[str],
     target: str,
     errors: str = "raise",
+    *,
     thousands_separator: str | None = None,
+    decimal_separator: str = ".",
 ) -> OperationOutcome:
     require(target in TARGET_TYPES, f"target must be one of {', '.join(TARGET_TYPES)}")
     require(errors in ("raise", "coerce"), "errors must be 'raise' or 'coerce'.")
@@ -110,7 +123,11 @@ def convert_type(
     for col in cols:
         series = df[col]
         if target in ("numeric", "integer"):
-            converted = _to_numeric(series, thousands_separator)
+            require(
+                decimal_separator != thousands_separator,
+                "decimal_separator and thousands_separator must differ.",
+            )
+            converted = _to_numeric(series, thousands_separator, decimal_separator)
             _handle_failures(col, _failures(series, converted), errors, "numbers", warnings)
             if target == "integer":
                 finite = converted.dropna()

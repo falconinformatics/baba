@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,8 @@ dynamic = ["version"]
 description = "Automated exploratory data analysis, data profiling, data quality assessment and data cleaning, with an optional desktop GUI."
 readme = "README.md"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Falcon Informatics" }]
 keywords = ["eda", "data-profiling", "data-quality", "data-cleaning", "pandas"]
 classifiers = [

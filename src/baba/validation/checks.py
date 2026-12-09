@@ -68,7 +68,7 @@ def _metrics(df: pd.DataFrame, config: BABAConfig) -> dict[str, float]:
         "Rows": len(df),
         "Columns": df.shape[1],
         "Missing cells": missing,
-        "Missing (%)": round(100.0 * missing / cells, 4) if cells else 0.0,
+        "Missing (%)": round(100.0 * missing / cells, 2) if cells else 0.0,
         "Duplicate rows": int(duplicate_mask(df).sum()) if len(df) else 0,
         "Empty rows": int(null.all(axis=1).sum()) if df.shape[1] else 0,
         "Empty columns": int(null.all(axis=0).sum()) if len(df) else 0,

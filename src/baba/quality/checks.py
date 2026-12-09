@@ -464,16 +464,28 @@ def check_numeric_as_text(ctx: CheckContext) -> list[QualityIssue]:
         if not info.numeric_as_text:
             continue
         texts = string_values(df[name])
-        failing = int((~numeric_text_mask(texts)).sum())
-        thousands = bool(texts.str.contains(",", regex=False).any())
+        failing = int((~numeric_text_mask(texts, decimal_comma=info.decimal_comma)).sum())
+        if info.decimal_comma:
+            separators: dict[str, Any] = {
+                "decimal_separator": ",",
+                "thousands_separator": "."
+                if texts.str.contains(r"\d\.\d{3},", regex=True).any()
+                else None,
+            }
+            style = ", written with a decimal comma (e.g. 1,5)"
+        else:
+            thousands = bool(texts.str.contains(",", regex=False).any())
+            separators = {"thousands_separator": "," if thousands else None}
+            style = ", some with thousands separators" if thousands else ""
+        leading_zero = int(texts.str.strip().str.match(r"^0\d").sum())
+        if leading_zero:
+            style += f"; {leading_zero} value(s) have leading zeros and may be codes"
         issues.append(
             QualityIssue(
                 check="numeric_as_text",
                 title="Numbers stored as text",
                 description=f"Column '{name}' holds numbers as text "
-                f"({info.numeric_text_ratio:.0%} of values parse as numbers"
-                + (", some with thousands separators" if thousands else "")
-                + ").",
+                f"({info.numeric_text_ratio:.0%} of values parse as numbers" + style + ").",
                 columns=[name],
                 affected_count=len(texts),
                 severity=MEDIUM,
@@ -481,7 +493,7 @@ def check_numeric_as_text(ctx: CheckContext) -> list[QualityIssue]:
                 f"become missing ({failing} value(s)). Codes with leading zeros (e.g. ZIP "
                 "codes) should stay text.",
                 operation="convert_type",
-                params={"target": "numeric", "thousands_separator": "," if thousands else None},
+                params={"target": "numeric", **separators},
             )
         )
     return issues
@@ -546,24 +558,52 @@ def check_dates(ctx: CheckContext) -> list[QualityIssue]:
 
 
 def check_constant_columns(ctx: CheckContext) -> list[QualityIssue]:
-    _, profile, _, _ = ctx
-    cols = [p.name for p in profile if p.is_constant]
-    if not cols:
-        return []
-    return [
-        QualityIssue(
-            check="constant_columns",
-            title="Constant columns",
-            description=f"{len(cols)} column(s) contain a single distinct value: "
-            f"{', '.join(cols[:10])}.",
-            columns=cols,
-            affected_count=len(cols),
-            severity=LOW,
-            recommendation="Constant columns add no analytical information; consider removing "
-            "them unless they are needed for context.",
-            operation="drop_columns",
+    df, profile, _, _ = ctx
+    issues: list[QualityIssue] = []
+    # Missing cells in fully empty rows are reported (and removed) separately,
+    # so they should not turn a constant column into a "flag".
+    occupied = df.notna().any(axis=1)
+
+    def gaps(name: str) -> int:
+        return int(df.loc[occupied, name].isna().sum())
+
+    constant = [p.name for p in profile if p.is_constant]
+    # Truly constant: the same value in every row. Safe to propose removal.
+    cols = [name for name in constant if gaps(name) == 0]
+    if cols:
+        issues.append(
+            QualityIssue(
+                check="constant_columns",
+                title="Constant columns",
+                description=f"{len(cols)} column(s) hold the same value in every row: "
+                f"{', '.join(cols[:10])}.",
+                columns=cols,
+                affected_count=len(cols),
+                severity=LOW,
+                recommendation="Constant columns add no analytical information; consider "
+                "removing them unless they are needed for context.",
+                operation="drop_columns",
+            )
         )
-    ]
+    # One value plus missing: usually a flag ("coupon used" vs blank), so the
+    # missingness itself carries information. Never propose dropping these.
+    flags = [name for name in constant if gaps(name) > 0]
+    if flags:
+        issues.append(
+            QualityIssue(
+                check="single_value_with_missing",
+                title="Single value plus missing",
+                description=f"{len(flags)} column(s) contain one distinct value and otherwise "
+                f"missing cells: {', '.join(flags[:10])}. These often act as yes/blank flags.",
+                columns=flags,
+                affected_count=len(flags),
+                severity=INFO,
+                recommendation="Do not drop these automatically: whether a value is present may "
+                "be the information. Consider recoding them as an explicit indicator, e.g. "
+                "filling missing with a 'None' category, after checking the meaning.",
+            )
+        )
+    return issues
 
 
 def check_identifiers(ctx: CheckContext) -> list[QualityIssue]:
@@ -593,17 +633,27 @@ def check_missingness(ctx: CheckContext) -> list[QualityIssue]:
         if p.semantic_type == "empty" or p.missing == 0:
             continue
         if p.missing_percent >= config.high_missing_threshold:
+            flag_like = p.is_constant  # one value + blanks: presence is the information
             issues.append(
                 QualityIssue(
                     check="high_missingness",
                     title="High share of missing values",
-                    description=f"Column '{p.name}' is {p.missing_percent:.1f}% missing.",
+                    description=f"Column '{p.name}' is {p.missing_percent:.1f}% missing."
+                    + (
+                        " Its only value is present/absent, so it may be a flag."
+                        if flag_like
+                        else ""
+                    ),
                     columns=[p.name],
                     affected_count=p.missing,
                     severity=HIGH,
-                    recommendation="Review whether the column is still useful. Removing it "
-                    "loses the remaining values; imputing would mostly invent data.",
-                    operation="drop_columns",
+                    recommendation=(
+                        "Keep it: recode it as an explicit indicator rather than dropping it."
+                        if flag_like
+                        else "Review whether the column is still useful. Removing it loses the "
+                        "remaining values; imputing would mostly invent data."
+                    ),
+                    operation=None if flag_like else "drop_columns",
                 )
             )
         elif p.missing_percent >= config.moderate_missing_threshold:

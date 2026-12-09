@@ -59,6 +59,10 @@ _AMBIGUOUS_PAIRS.update({v: k for k, v in list(_AMBIGUOUS_PAIRS.items())})
 
 _NUMBER_RE = re.compile(r"^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$")
 _THOUSANDS_RE = re.compile(r"^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$")
+#: European style: "1,5", "12,75", "1.234,50" (comma as decimal separator).
+_DECIMAL_COMMA_RE = re.compile(r"^[+-]?(\d{1,3}(\.\d{3})+|\d+),\d+$")
+#: A comma followed by exactly three digits could be a thousands separator.
+_COMMA_THREE_RE = re.compile(r"^[+-]?\d{1,3},\d{3}$")
 _DATE_SHAPE_RE = re.compile(r"\d{1,4}[-/.\s]\w{1,9}[-/.\s,]+\d{1,4}")
 BOOLEAN_TOKENS = {
     "true": True,
@@ -103,6 +107,7 @@ class ColumnTypeInfo:
     semantic_type: str
     numeric_as_text: bool = False
     numeric_text_ratio: float = 0.0
+    decimal_comma: bool = False
     date_info: DateParseInfo | None = None
     boolean_like_text: bool = False
     value_types: dict[str, int] = field(default_factory=dict)
@@ -155,13 +160,36 @@ def _type_label(value: Any) -> str:
     return type(value).__name__
 
 
-def numeric_text_mask(values: pd.Series, *, allow_thousands: bool = True) -> pd.Series:
-    """Boolean mask of string values that look like plain numbers."""
+def numeric_text_mask(
+    values: pd.Series, *, allow_thousands: bool = True, decimal_comma: bool = False
+) -> pd.Series:
+    """Boolean mask of string values that look like plain numbers.
+
+    With ``decimal_comma`` the European notation ("1.234,50") is recognised
+    instead of the comma-thousands notation.
+    """
     stripped = values.str.strip()
     mask = stripped.str.match(_NUMBER_RE)
-    if allow_thousands:
+    if decimal_comma:
+        mask = mask | stripped.str.match(_DECIMAL_COMMA_RE)
+    elif allow_thousands:
         mask = mask | stripped.str.match(_THOUSANDS_RE)
     return mask.fillna(False).astype(bool)
+
+
+def detect_decimal_comma(values: pd.Series, threshold: float) -> bool:
+    """True when text values are numbers written with a decimal comma.
+
+    Conservative: at least one value must be unambiguous (a comma followed by
+    other than exactly three digits, e.g. "1,5"), otherwise "1,500" could be
+    one thousand five hundred.
+    """
+    stripped = values.str.strip()
+    euro = numeric_text_mask(values, decimal_comma=True)
+    if float(euro.mean()) < threshold:
+        return False
+    with_comma = stripped[stripped.str.contains(",", regex=False)]
+    return bool((~with_comma.str.match(_COMMA_THREE_RE)).any()) if len(with_comma) else False
 
 
 def probe_dates(values: pd.Series, threshold: float) -> DateParseInfo | None:
@@ -269,6 +297,10 @@ def infer_column_type(
     info.numeric_text_ratio = ratio
     if ratio >= config.numeric_text_threshold:
         info.numeric_as_text = True
+    elif detect_decimal_comma(texts, config.numeric_text_threshold):
+        info.numeric_as_text = True
+        info.decimal_comma = True
+        info.numeric_text_ratio = float(numeric_text_mask(texts, decimal_comma=True).mean())
     else:
         info.date_info = probe_dates(texts, config.date_text_threshold)
     info.semantic_type = CATEGORICAL

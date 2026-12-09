@@ -143,7 +143,7 @@ Input: `.csv`, `.tsv`, `.txt` (delimited), `.xlsx`, `.xlsm`, pandas DataFrames. 
 ## Known limitations (beta)
 
 * Data is loaded fully into memory; very large files (several GB) need a machine with enough RAM. There is no chunked/streaming analysis yet.
-* Type inference is conservative: numbers or dates stored as text are flagged, not converted, until you approve a conversion.
+* Type inference is conservative: numbers or dates stored as text are flagged, not converted, until you approve a conversion. Decimal commas (`1,50`) are recognised; a value like `1,500` on its own is treated as one thousand five hundred.
 * Date detection uses a fixed list of common explicit formats; unusual formats need `parse_dates(format=...)`.
 * XLSX export is limited to Excel's 1,048,576 rows × 16,384 columns; time zones are removed (converted to UTC) for Excel.
 * Representation-inconsistency detection groups values that differ only in case, spacing or punctuation; it does not do fuzzy matching.
@@ -152,3 +152,7 @@ Input: `.csv`, `.tsv`, `.txt` (delimited), `.xlsx`, `.xlsm`, pandas DataFrames. 
 ## Development
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [CHANGELOG.md](CHANGELOG.md). Examples live in [examples/](examples/).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
