@@ -21,6 +21,7 @@ from baba.gui.state import AppState
 
 class ExportPage(Page):
     title = "Export"
+    subtitle = "Save the cleaned data, the cleaning log and the HTML report."
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)

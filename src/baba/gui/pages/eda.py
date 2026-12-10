@@ -36,6 +36,7 @@ def _tab(*widgets: QWidget, layout: QVBoxLayout | None = None) -> QWidget:
 
 class EDAPage(Page):
     title = "Exploratory data analysis"
+    subtitle = "Distributions, statistics, correlations and outliers for every column."
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)

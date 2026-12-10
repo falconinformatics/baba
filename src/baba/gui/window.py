@@ -5,9 +5,10 @@ from __future__ import annotations
 from importlib import resources
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent, QIcon, QPixmap
+from PySide6.QtGui import QCloseEvent, QFont, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -16,6 +17,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QStackedWidget,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -32,6 +34,9 @@ def resource_text(name: str) -> str:
 
 
 def apply_style(app: QApplication) -> None:
+    font = QFont("Segoe UI", 10)
+    font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
+    app.setFont(font)
     app.setStyleSheet(resource_text("style.qss"))
     pixmap = QPixmap()
     pixmap.loadFromData(resource_text("icon.svg").encode("utf-8"), "SVG")
@@ -50,11 +55,37 @@ class MainWindow(QMainWindow):
         layout = QHBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
+        sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        sidebar.setFixedWidth(248)
+        side = QVBoxLayout(sidebar)
+        side.setContentsMargins(0, 26, 0, 16)
+        side.setSpacing(0)
+        brand = QLabel("BABA")
+        brand.setObjectName("brandMark")
+        tagline = QLabel("Data profiling & cleaning")
+        tagline.setObjectName("brandSub")
+        for label in (brand, tagline):
+            label.setContentsMargins(26, 0, 16, 0)
+            side.addWidget(label)
+        side.addSpacing(18)
+        rule = QFrame()
+        rule.setObjectName("sidebarRule")
+        rule.setFixedHeight(1)
+        side.addWidget(rule)
+        side.addSpacing(14)
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
-        self.nav.setFixedWidth(210)
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        side.addWidget(self.nav, 1)
+        footer = QLabel(f"v{__version__} · runs locally")
+        footer.setObjectName("sidebarFooter")
+        footer.setContentsMargins(26, 0, 16, 0)
+        side.addWidget(footer)
         self.stack = QStackedWidget()
-        layout.addWidget(self.nav)
+        layout.addWidget(sidebar)
         layout.addWidget(self.stack, 1)
         self.setCentralWidget(central)
 
@@ -69,6 +100,7 @@ class MainWindow(QMainWindow):
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setMaximumWidth(180)
+        self.progress.setTextVisible(False)
         self.progress.setVisible(False)
         self.busy_label = QLabel()
         self.statusBar().addPermanentWidget(self.busy_label)

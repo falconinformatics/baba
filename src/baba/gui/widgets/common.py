@@ -9,10 +9,11 @@ import pandas as pd
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
+    QGraphicsDropShadowEffect,
     QGridLayout,
     QHeaderView,
     QLabel,
@@ -48,7 +49,7 @@ class DataFrameModel(QAbstractTableModel):
         super().__init__()
         self._frame = frame if frame is not None else pd.DataFrame()
         self._show_index = show_index
-        self._missing_color = QColor("#fdecea")
+        self._missing_color = QColor("#fdeef0")
 
     def set_frame(self, frame: pd.DataFrame) -> None:
         self.beginResetModel()
@@ -95,7 +96,7 @@ def make_table_view(model: QAbstractTableModel | None = None, stretch: bool = Fa
     view.setAlternatingRowColors(True)
     view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-    view.verticalHeader().setDefaultSectionSize(22)
+    view.verticalHeader().setDefaultSectionSize(32)
     view.horizontalHeader().setHighlightSections(False)
     if stretch:
         view.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -127,8 +128,10 @@ class FigureWidget(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.setObjectName("chartCard")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setContentsMargins(10, 10, 10, 10)
         self._canvas: FigureCanvasQTAgg | None = None
         self.setMinimumHeight(260)
 
@@ -153,7 +156,13 @@ class SummaryCard(QFrame):
         super().__init__(parent)
         self.setObjectName("card")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setContentsMargins(16, 12, 16, 12)
+        layout.setSpacing(2)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(18)
+        shadow.setOffset(0, 3)
+        shadow.setColor(QColor(16, 70, 110, 28))
+        self.setGraphicsEffect(shadow)
         self.value_label = QLabel(value)
         self.value_label.setObjectName("cardValue")
         self.title_label = QLabel(title)
@@ -172,10 +181,11 @@ class CardGrid(QWidget):
         super().__init__(parent)
         grid = QGridLayout(self)
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(10)
+        grid.setSpacing(14)
         self.cards: dict[str, SummaryCard] = {}
         for i, title in enumerate(titles):
             card = SummaryCard(title)
+            card.setProperty("tone", str(i % 4))
             self.cards[title] = card
             grid.addWidget(card, i // columns, i % columns)
 
@@ -187,8 +197,5 @@ class CardGrid(QWidget):
 
 def section_label(text: str) -> QLabel:
     label = QLabel(text)
-    font = QFont()
-    font.setBold(True)
-    font.setPointSize(font.pointSize() + 1)
-    label.setFont(font)
+    label.setObjectName("sectionLabel")
     return label

@@ -33,14 +33,23 @@ def type_distribution_figure(overview: DatasetOverview) -> Figure:
     fig = Figure(figsize=(5, 3), layout="constrained")
     ax = fig.add_subplot()
     items = [(k, v) for k, v in overview.type_counts.items() if v]
-    ax.bar([k for k, _ in items], [v for _, v in items], color=viz.PRIMARY)
+    palette = [viz.PRIMARY, viz.SECONDARY, "#7a9be0", "#8fd3c7", "#b6c9f0", viz.MUTED]
+    bars = ax.bar(
+        [k for k, _ in items],
+        [v for _, v in items],
+        color=[palette[i % len(palette)] for i in range(len(items))],
+        width=0.6,
+    )
+    ax.bar_label(bars, padding=3, color=viz.INK, fontsize=9)
     ax.set_title("Columns by detected type")
     ax.set_ylabel("Columns")
-    return fig
+    ax.margins(y=0.15)
+    return viz.apply_theme(fig, grid="y")
 
 
 class OverviewPage(Page):
     title = "Dataset overview"
+    subtitle = "Size, completeness and structure of the dataset at a glance."
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)

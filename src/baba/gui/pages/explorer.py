@@ -30,6 +30,7 @@ ALL_COLUMNS = "All columns"
 
 class ExplorerPage(Page):
     title = "Data explorer"
+    subtitle = "Browse, search and filter the working data."
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)

@@ -12,6 +12,7 @@ class Page(QWidget):
     """A page that refreshes lazily when shown and the data version changed."""
 
     title = "Page"
+    subtitle = ""
     requires_data = True
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
@@ -19,11 +20,16 @@ class Page(QWidget):
         self.state = state
         self._seen_version: tuple[int, int] | None = None
         self.layout_ = QVBoxLayout(self)
-        self.layout_.setContentsMargins(20, 16, 20, 16)
-        self.layout_.setSpacing(10)
+        self.layout_.setContentsMargins(28, 22, 28, 18)
+        self.layout_.setSpacing(12)
         heading = QLabel(self.title)
         heading.setObjectName("pageTitle")
         self.layout_.addWidget(heading)
+        if self.subtitle:
+            sub = QLabel(self.subtitle)
+            sub.setObjectName("pageSubtitle")
+            sub.setWordWrap(True)
+            self.layout_.addWidget(sub)
         state.dataset_loaded.connect(self._on_dataset_loaded)
 
     @property

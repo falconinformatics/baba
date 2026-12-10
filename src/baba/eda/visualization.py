@@ -10,8 +10,12 @@ from __future__ import annotations
 import base64
 import io
 import warnings
+from typing import Literal
 
 import matplotlib
+import matplotlib.colors
+import matplotlib.font_manager
+import matplotlib.text
 import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
@@ -19,9 +23,35 @@ from matplotlib.figure import Figure
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.statistics import finite_values, safe_value_counts
 
-PRIMARY = "#2f6690"
-ACCENT = "#d1495b"
-MUTED = "#9aa5b1"
+# Theme: classic cyan/blue with pastel tints (shared with the GUI and report).
+PRIMARY = "#2b8cc4"  # ocean blue: main series
+SECONDARY = "#5cc6d9"  # cyan
+PASTEL = "#cfeaf5"  # pastel sky: fills
+ACCENT = "#e5737f"  # soft coral: attention (high missingness, medians, outliers)
+MUTED = "#a9bccb"
+INK = "#1d3b53"  # titles
+SUBTLE = "#5f7a8f"  # axis labels and ticks
+GRID = "#e4eef4"
+
+
+def _pick_font() -> str:
+    """First installed UI font (matches the GUI on Windows); matplotlib ships DejaVu."""
+    installed = {f.name for f in matplotlib.font_manager.fontManager.ttflist}
+    for name in ("Segoe UI", "Helvetica Neue", "Arial"):
+        if name in installed:
+            return name
+    return "DejaVu Sans"
+
+
+FONT_FAMILY = _pick_font()
+#: Diverging blue-white-coral map for correlations.
+DIVERGING = matplotlib.colors.LinearSegmentedColormap.from_list(
+    "baba_diverging", ["#2166ac", "#6fb7dd", "#f7fbfd", "#f4a6ad", "#c2364a"]
+)
+#: White-to-blue map for the missing-value matrix (blue = missing).
+NULLITY = matplotlib.colors.LinearSegmentedColormap.from_list(
+    "baba_nullity", ["#f4f9fc", "#1f6fa3"]
+)
 _FIGSIZE = (6.4, 3.8)
 _MPL_VERSION = tuple(int(p) for p in matplotlib.__version__.split(".")[:2] if p.isdigit())
 # ``orientation`` replaced ``vert`` in Matplotlib 3.10.
@@ -32,13 +62,42 @@ _HORIZONTAL: dict[str, object] = (
 
 def _figure(figsize: tuple[float, float] = _FIGSIZE) -> Figure:
     fig = Figure(figsize=figsize, dpi=100, layout="constrained")
+    fig.patch.set_facecolor("white")
+    return fig
+
+
+def apply_theme(fig: Figure, grid: Literal["x", "y", "both"] | None = "y") -> Figure:
+    """Give every axes of ``fig`` the BABA look: light spines, soft grid, calm text.
+
+    Works on finished figures, so no global ``rcParams`` are touched (safe for
+    library users and worker threads).
+    """
+    for text in fig.findobj(matplotlib.text.Text):
+        text.set_fontfamily(FONT_FAMILY)
+    for ax in fig.axes:
+        if not ax.axison:
+            continue
+        is_image = bool(ax.images)
+        for side, spine in ax.spines.items():
+            spine.set_visible(is_image or side in ("left", "bottom"))
+            spine.set_color("#c9d8e3")
+        ax.tick_params(colors=SUBTLE, labelsize=8.5, length=3)
+        ax.xaxis.label.set_color(SUBTLE)
+        ax.yaxis.label.set_color(SUBTLE)
+        ax.title.set_color(INK)
+        ax.title.set_fontsize(11)
+        ax.title.set_fontweight("semibold")
+        if grid and not is_image and ax.get_label() != "<colorbar>":
+            ax.set_axisbelow(True)
+            ax.grid(True, axis=grid, color=GRID, linewidth=0.9)
+        ax.set_facecolor("white")
     return fig
 
 
 def _message(fig: Figure, text: str) -> Figure:
     ax = fig.add_subplot()
     ax.axis("off")
-    ax.text(0.5, 0.5, text, ha="center", va="center", wrap=True, color="#444")
+    ax.text(0.5, 0.5, text, ha="center", va="center", wrap=True, color=SUBTLE)
     return fig
 
 
@@ -56,7 +115,7 @@ def histogram(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
     else:
         edges = np.histogram_bin_edges(values, bins="auto")
         bins = min(len(edges) - 1, config.histogram_max_bins)
-        ax.hist(values, bins=bins, color=PRIMARY, edgecolor="white")
+        ax.hist(values, bins=bins, color=PRIMARY, edgecolor="white", linewidth=0.6, alpha=0.9)
         ax.set_title(f"Distribution of {name}")
     ax.set_xlabel(name)
     ax.set_ylabel("Count")
@@ -69,9 +128,9 @@ def histogram(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
             ha="right",
             va="bottom",
             fontsize=8,
-            color="#666",
+            color=SUBTLE,
         )
-    return fig
+    return apply_theme(fig, grid="y")
 
 
 def boxplot(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
@@ -105,14 +164,14 @@ def boxplot(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
         **_HORIZONTAL,  # type: ignore[arg-type]
         showfliers=True,
         patch_artist=True,
-        boxprops={"facecolor": "#cfe0ee", "edgecolor": PRIMARY},
+        boxprops={"facecolor": PASTEL, "edgecolor": PRIMARY},
         medianprops={"color": ACCENT},
         flierprops={"marker": "o", "markersize": 3, "markerfacecolor": ACCENT, "alpha": 0.6},
     )
     ax.set_title(f"Box plot of {name}")
     ax.set_xlabel(name)
     ax.set_yticks([])
-    return fig
+    return apply_theme(fig, grid="x")
 
 
 def bar_chart(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
@@ -131,7 +190,7 @@ def bar_chart(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
         title += f" (top {len(top)} of {len(counts)})"
     ax.set_title(title)
     ax.set_xlabel("Count")
-    return fig
+    return apply_theme(fig, grid="x")
 
 
 def correlation_heatmap(
@@ -150,7 +209,7 @@ def correlation_heatmap(
     fig = _figure((size + 1.0, size))
     ax = fig.add_subplot()
     data = matrix.to_numpy(dtype=float)
-    image = ax.imshow(np.ma.masked_invalid(data), cmap="RdBu_r", vmin=-1, vmax=1)
+    image = ax.imshow(np.ma.masked_invalid(data), cmap=DIVERGING, vmin=-1, vmax=1)
     ax.set_xticks(range(n), [_truncate(c, 18) for c in matrix.columns], rotation=60, ha="right")
     ax.set_yticks(range(n), [_truncate(c, 18) for c in matrix.index])
     if n <= 15:
@@ -164,11 +223,11 @@ def correlation_heatmap(
                         ha="center",
                         va="center",
                         fontsize=7,
-                        color="white" if abs(data[i, j]) > 0.6 else "black",
+                        color="white" if abs(data[i, j]) > 0.6 else INK,
                     )
     fig.colorbar(image, ax=ax, shrink=0.8)
     ax.set_title(title + note)
-    return fig
+    return apply_theme(fig, grid=None)
 
 
 def scatter_plot(df: pd.DataFrame, x: str, y: str, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
@@ -187,14 +246,14 @@ def scatter_plot(df: pd.DataFrame, x: str, y: str, config: BABAConfig = DEFAULT_
     if sampled:
         pair = pair.sample(config.scatter_sample_size, random_state=config.random_seed)
     ax = fig.add_subplot()
-    ax.scatter(pair["x"], pair["y"], s=8, alpha=0.5, color=PRIMARY, edgecolors="none")
+    ax.scatter(pair["x"], pair["y"], s=10, alpha=0.55, color=PRIMARY, edgecolors="none")
     ax.set_xlabel(x)
     ax.set_ylabel(y)
     title = f"{y} vs {x}"
     if sampled:
         title += f" (random sample of {config.scatter_sample_size})"
     ax.set_title(title)
-    return fig
+    return apply_theme(fig, grid="both")
 
 
 def missing_values_chart(df: pd.DataFrame, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
@@ -218,7 +277,7 @@ def missing_values_chart(df: pd.DataFrame, config: BABAConfig = DEFAULT_CONFIG) 
     if len(pct) > len(limited):
         title += f" (top {len(limited)} of {len(pct)})"
     ax.set_title(title)
-    return fig
+    return apply_theme(fig, grid="x")
 
 
 def missing_matrix(df: pd.DataFrame, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
@@ -233,7 +292,7 @@ def missing_matrix(df: pd.DataFrame, config: BABAConfig = DEFAULT_CONFIG) -> Fig
         frame = frame.iloc[positions]
     mask = frame.isna().to_numpy(dtype=float)
     ax = fig.add_subplot()
-    ax.imshow(mask, aspect="auto", cmap="Greys", vmin=0, vmax=1, interpolation="nearest")
+    ax.imshow(mask, aspect="auto", cmap=NULLITY, vmin=0, vmax=1, interpolation="nearest")
     ax.set_xticks(
         range(frame.shape[1]),
         [_truncate(str(c), 14) for c in frame.columns],
@@ -242,8 +301,8 @@ def missing_matrix(df: pd.DataFrame, config: BABAConfig = DEFAULT_CONFIG) -> Fig
         fontsize=7,
     )
     ax.set_ylabel("Row (sampled)" if len(df) > max_rows else "Row")
-    ax.set_title("Missing-value matrix (dark = missing)")
-    return fig
+    ax.set_title("Missing-value matrix (blue = missing)")
+    return apply_theme(fig, grid=None)
 
 
 def figure_to_base64(fig: Figure, dpi: int = 90) -> str:

@@ -48,11 +48,11 @@ class DropArea(QFrame):
         self.setAcceptDrops(True)
         self._on_drop = on_drop
         layout = QVBoxLayout(self)
-        label = QLabel("Drop a CSV or XLSX file here\nor use Browse…")
+        label = QLabel("Drop a CSV or Excel file here\n\nor click Browse… below")
         label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         label.setObjectName("dropLabel")
         layout.addWidget(label)
-        self.setMinimumHeight(150)
+        self.setMinimumHeight(190)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         urls = event.mimeData().urls()
@@ -70,15 +70,11 @@ class DropArea(QFrame):
 
 class HomePage(Page):
     title = "Import dataset"
+    subtitle = "Open a CSV or Excel file. Everything runs locally; no data leaves this computer."
     requires_data = False
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)
-        intro = QLabel(
-            "Load a dataset to start. Everything runs locally; no data leaves this computer."
-        )
-        intro.setWordWrap(True)
-        self.layout_.addWidget(intro)
         self.drop_area = DropArea(self.open_path)
         self.layout_.addWidget(self.drop_area)
 

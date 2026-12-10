@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pandas as pd
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QListWidget, QPushButton, QTabWidget, QWidget
 
 from baba.gui.pages.base import Page
@@ -15,12 +16,14 @@ from baba.validation.checks import ValidationReport
 
 class ValidationPage(Page):
     title = "Validation"
+    subtitle = "Confirm the cleaned data against the original before you export."
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)
         self.run_button = QPushButton("Run validation")
+        self.run_button.setObjectName("primary")
         self.run_button.clicked.connect(self.refresh)
-        self.layout_.addWidget(self.run_button)
+        self.layout_.addWidget(self.run_button, alignment=Qt.AlignmentFlag.AlignLeft)
         self.status = QLabel("Validation compares the original data with the cleaned data.")
         self.status.setObjectName("statusText")
         self.layout_.addWidget(self.status)

@@ -24,5 +24,10 @@ First beta release. The repository previously contained only a placeholder READM
 - Validation reports the missing percentage to two decimals; the cleaning page gives the plan tables more room; font-glyph warnings from charts with non-Latin labels are silenced.
 - Added `LICENSE` (MIT) and license metadata.
 
+### Design
+- New desktop theme: classic cyan / ocean blue with pastel tints. Branded gradient sidebar with pill navigation, page subtitles, tinted summary cards with soft shadows, framed charts, rounded inputs and tables, underline tabs, slim scrollbars, gradient primary buttons and progress bar; Segoe UI throughout.
+- Charts use the same palette (ocean blue, cyan, periwinkle, soft coral for attention), a blue-white-coral correlation map and a blue missing-value matrix, with light grids and no heavy borders. Theming is applied per figure, so library users' global Matplotlib settings are untouched.
+- The HTML report uses the same colours.
+
 ### Notes
 - Seaborn from the original stack plan is not used: all charts are drawn with Matplotlib's object-oriented API so they can be built off the GUI thread without `pyplot` global state; this removes a dependency without losing any chart type.

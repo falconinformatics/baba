@@ -78,6 +78,7 @@ def _make_table(headers: list[str]) -> QTableWidget:
     table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
     table.horizontalHeader().setStretchLastSection(True)
     table.verticalHeader().setVisible(False)
+    table.verticalHeader().setDefaultSectionSize(38)
     return table
 
 
@@ -156,6 +157,10 @@ class AddOperationDialog(QDialog):
 
 class CleaningPage(Page):
     title = "Data cleaning"
+    subtitle = (
+        "Review recommended fixes. Safe steps are pre-selected; "
+        "everything else waits for your approval."
+    )
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)

@@ -22,12 +22,13 @@ from baba.gui.pages.base import Page
 from baba.gui.state import AppState
 from baba.quality.checks import QualityReport
 
-SEVERITY_COLORS = {"high": "#b42318", "medium": "#b54708", "low": "#2f6690", "info": "#52606d"}
+SEVERITY_COLORS = {"high": "#c2364a", "medium": "#c9731f", "low": "#1f7fb8", "info": "#6b8597"}
 HEADERS = ["ID", "Severity", "Issue", "Columns", "Affected", "Proposed action", "Automation"]
 
 
 class QualityPage(Page):
     title = "Data quality"
+    subtitle = "Issues found in the data, ranked by severity, with the recommended fix."
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)
