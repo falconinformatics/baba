@@ -1,4 +1,4 @@
-"""Regression tests from the v0.5.0 subject-matter audit.
+"""Regression tests from the pre-0.6.1 subject-matter audit.
 
 Statistics are checked against independent SciPy/NumPy/pandas calculations,
 and analytical recommendations against what a data analyst would accept.

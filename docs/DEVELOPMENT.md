@@ -60,15 +60,15 @@ GUI tests set `QT_QPA_PLATFORM=offscreen` automatically (see `tests/conftest.py`
 ## Packaging
 
 ```bash
-python -m build             # dist/baba-0.5.0b1-py3-none-any.whl and dist/baba-0.5.0b1.tar.gz
+python -m build             # dist/baba-0.6.1-py3-none-any.whl and dist/baba-0.6.1.tar.gz
 ```
 
 Verify in clean environments before any release:
 
 ```bash
-python -m venv /tmp/core && /tmp/core/bin/pip install dist/baba-0.5.0b1-py3-none-any.whl
+python -m venv /tmp/core && /tmp/core/bin/pip install dist/baba-0.6.1-py3-none-any.whl
 /tmp/core/bin/python -c "import baba, sys; assert 'PySide6' not in sys.modules"
-python -m venv /tmp/gui && /tmp/gui/bin/pip install "dist/baba-0.5.0b1-py3-none-any.whl[gui]"
+python -m venv /tmp/gui && /tmp/gui/bin/pip install "dist/baba-0.6.1-py3-none-any.whl[gui]"
 /tmp/gui/bin/baba-gui --smoke-test
 /tmp/gui/bin/python -m baba.gui --smoke-test
 ```

@@ -1,3 +1,3 @@
 """Single source of truth for the BABA version."""
 
-__version__ = "0.5.0b1"
+__version__ = "0.6.1"

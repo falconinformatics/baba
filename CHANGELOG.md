@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.5.0b1 — v0.5.0 Beta
+## 0.6.1
 
-First beta release. The repository previously contained only a placeholder README; everything below is new.
+First release. The repository previously contained only a placeholder README; everything below is new. (Development builds before this release were numbered 0.5.0b1 and were never published.)
 
 ### Added
 - `BABA` engine: one object driving import → overview → profiling → EDA → quality → recommendations → cleaning → validation → export/report, shared by the Python API and the GUI.

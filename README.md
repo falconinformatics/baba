@@ -2,7 +2,7 @@
 
 **Automated exploratory data analysis, data profiling, data quality assessment and data cleaning for pandas — as a Python library and an optional desktop GUI.**
 
-BABA v0.5.0 Beta (`0.5.0b1`) loads a CSV, XLSX or pandas DataFrame, tells you what is in it, finds quality problems, proposes cleaning operations with their reasoning and risks, applies the safe ones automatically, asks for your approval for everything else, validates the result against the original, and exports the cleaned data, a cleaning log and a self-contained HTML report.
+BABA 0.6.1 loads a CSV, XLSX or pandas DataFrame, tells you what is in it, finds quality problems, proposes cleaning operations with their reasoning and risks, applies the safe ones automatically, asks for your approval for everything else, validates the result against the original, and exports the cleaned data, a cleaning log and a self-contained HTML report.
 
 Everything runs locally. BABA makes no network calls, sends no telemetry and uploads nothing.
 
@@ -33,7 +33,7 @@ pip install "baba[all]"     # everything supported
 
 > BABA has not been published to PyPI yet. Until it is, install from a clone:
 > `pip install .` / `pip install ".[gui]"`, or from a built wheel:
-> `pip install "dist/baba-0.5.0b1-py3-none-any.whl[gui]"`.
+> `pip install "dist/baba-0.6.1-py3-none-any.whl[gui]"`.
 
 Requires Python 3.10+. Core dependencies: pandas, NumPy, SciPy, openpyxl, Matplotlib.
 
@@ -140,7 +140,7 @@ src/baba/
 
 Input: `.csv`, `.tsv`, `.txt` (delimited), `.xlsx`, `.xlsm`, pandas DataFrames. Output: `.csv`, `.xlsx`, HTML report, CSV cleaning log. Legacy `.xls` is not supported (save as `.xlsx`).
 
-## Known limitations (beta)
+## Known limitations
 
 * Data is loaded fully into memory; very large files (several GB) need a machine with enough RAM. There is no chunked/streaming analysis yet.
 * Type inference is conservative: numbers or dates stored as text are flagged, not converted, until you approve a conversion. Decimal commas (`1,50`) are recognised; a value like `1,500` on its own is treated as one thousand five hundred.
