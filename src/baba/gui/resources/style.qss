@@ -15,26 +15,26 @@ QToolTip {
 }
 
 /* ---------- Sidebar ----------
-   Two-tone ocean blue: #0073b6 header, #0068a9 rule, #006ead navigation. */
-QWidget#sidebar { background: #006ead; }
-QWidget#brandBox { background: #0073b6; }
-QFrame#sidebarRule { background: #0068a9; border: none; max-height: 1px; }
+   Solid brand blue #0082FB throughout (header, divider and navigation). */
+QWidget#sidebar { background: #0082fb; }
+QWidget#brandBox { background: #0082fb; }
+QFrame#sidebarRule { background: rgba(255, 255, 255, 0.22); border: none; max-height: 1px; }
 QLabel#brandMark {
     color: #ffffff; font-size: 20pt; font-weight: 700; letter-spacing: 3px; background: transparent;
 }
-QLabel#brandSub { color: #cfeaf8; font-size: 8.5pt; letter-spacing: 0.5px; background: transparent; }
-QLabel#sidebarFooter { color: #a9d4ec; font-size: 8pt; }
+QLabel#brandSub { color: #e0efff; font-size: 8.5pt; letter-spacing: 0.5px; background: transparent; }
+QLabel#sidebarFooter { color: #cfe5ff; font-size: 8pt; }
 
 QListWidget#nav {
     background: transparent; border: none; outline: none;
-    color: #e3f2fb; font-size: 10.5pt;
+    color: #eef6ff; font-size: 10.5pt;
 }
 QListWidget#nav::item {
     padding: 10px 14px; margin: 2px 12px; border-radius: 9px; border: none;
 }
-QListWidget#nav::item:hover:!selected { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
-QListWidget#nav::item:selected { background: #ffffff; color: #006ead; font-weight: 600; }
-QListWidget#nav::item:disabled { color: #7fb8da; }
+QListWidget#nav::item:hover:!selected { background: rgba(255, 255, 255, 0.16); color: #ffffff; }
+QListWidget#nav::item:selected { background: #ffffff; color: #0082fb; font-weight: 600; }
+QListWidget#nav::item:disabled { color: #a6d0ff; }
 
 /* ---------- Page header ---------- */
 QLabel#pageTitle { font-size: 18pt; font-weight: 600; color: #0f3550; }
@@ -49,11 +49,8 @@ QLabel#statusText {
 /* ---------- Summary cards ---------- */
 QFrame#card {
     background: #ffffff; border: 1px solid #dcebf3; border-radius: 12px;
-    border-top: 3px solid #5cc6d9;
+    border-top: 3px solid #0082fb;
 }
-QFrame#card[tone="1"] { border-top-color: #2b8cc4; }
-QFrame#card[tone="2"] { border-top-color: #7a9be0; }
-QFrame#card[tone="3"] { border-top-color: #8fd3c7; }
 QLabel#cardValue { font-size: 17pt; font-weight: 600; color: #0f3550; background: transparent; }
 QLabel#cardTitle {
     color: #5f7a8f; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.6px;
