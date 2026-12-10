@@ -5,23 +5,37 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "baba"
 dynamic = ["version"]
-description = "Automated exploratory data analysis, data profiling, data quality assessment and data cleaning, with an optional desktop GUI."
+description = "Understand. Clean. Analyze. Automated EDA, data profiling, data quality checks and auditable data cleaning for pandas, with an optional desktop GUI."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Falcon Informatics" }]
-keywords = ["eda", "data-profiling", "data-quality", "data-cleaning", "pandas"]
+keywords = [
+    "eda",
+    "exploratory-data-analysis",
+    "data-profiling",
+    "data-quality",
+    "data-cleaning",
+    "data-validation",
+    "pandas",
+    "csv",
+    "excel",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
+    "Environment :: X11 Applications :: Qt",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Information Analysis",
+    "Topic :: Software Development :: Libraries :: Python Modules",
     "Typing :: Typed",
 ]
 dependencies = [
@@ -42,6 +56,7 @@ dev = [
     "mypy>=1.10",
     "pandas-stubs",
     "build>=1.2",
+    "twine>=5",
     "PySide6>=6.6",
 ]
 
@@ -49,7 +64,10 @@ dev = [
 baba-gui = "baba.gui.main:main"
 
 [project.urls]
+Homepage = "https://github.com/falconinformatics/baba"
 Repository = "https://github.com/falconinformatics/baba"
+Issues = "https://github.com/falconinformatics/baba/issues"
+Changelog = "https://github.com/falconinformatics/baba/blob/main/CHANGELOG.md"
 
 [tool.setuptools.dynamic]
 version = { attr = "baba._version.__version__" }
@@ -58,8 +76,8 @@ version = { attr = "baba._version.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-baba = ["py.typed"]
-"baba.gui" = ["resources/*.qss", "resources/*.svg"]
+baba = ["py.typed", "assets/*.svg"]
+"baba.gui" = ["resources/*.qss"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

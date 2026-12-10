@@ -84,8 +84,6 @@ class ExplorerPage(Page):
         pager.addWidget(self.page_label)
         self.layout_.addLayout(pager)
 
-        self._filter_text = ""
-
     def refresh(self) -> None:
         engine = self.engine
         types = engine.column_types()
@@ -101,7 +99,6 @@ class ExplorerPage(Page):
         self.column_list.blockSignals(False)
         self.search_column.clear()
         self.search_column.addItems([ALL_COLUMNS, *engine.columns])
-        self._filter_text = ""
         self.search.clear()
         self.view_frame = engine.data
         self.go(0)

@@ -24,8 +24,6 @@ DATETIME = "datetime"
 MIXED = "mixed"
 EMPTY = "empty"
 OTHER = "other"
-SEMANTIC_TYPES = (NUMERIC, CATEGORICAL, BOOLEAN, DATETIME, MIXED, EMPTY, OTHER)
-
 #: Explicit date formats tried on text columns. Only explicit formats are
 #: used so that pandas never guesses an interpretation silently.
 DATE_FORMATS: tuple[str, ...] = (

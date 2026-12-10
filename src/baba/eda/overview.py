@@ -31,10 +31,6 @@ def duplicate_mask(df: pd.DataFrame, subset: list[str] | None = None) -> pd.Seri
         return frame.astype(str).where(frame.notna(), None).duplicated(keep="first")
 
 
-def empty_row_mask(df: pd.DataFrame) -> pd.Series:
-    return df.isna().all(axis=1)
-
-
 def empty_columns(df: pd.DataFrame) -> list[str]:
     return [str(c) for c in df.columns[df.isna().all(axis=0)]]
 

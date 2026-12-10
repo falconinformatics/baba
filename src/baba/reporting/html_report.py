@@ -8,6 +8,7 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
+from baba._brand import TAGLINE, asset_text
 from baba._version import __version__
 from baba.eda import visualization as viz
 from baba.eda.correlation import CAUSATION_NOTE
@@ -20,23 +21,34 @@ if TYPE_CHECKING:
 
     from baba.engine import BABA
 
+
+def _logo_svg() -> str:
+    """The white BABA logo, inlined so the report stays a single self-contained file."""
+    svg = asset_text("baba-logo-white.svg").strip()
+    # Inline SVG in HTML needs no namespace; dropping it keeps the report URL-free.
+    svg = svg.replace(' xmlns="http://www.w3.org/2000/svg"', "", 1)
+    return svg.replace("<svg ", '<svg role="img" aria-label="BABA" ', 1)
+
+
 CSS = """
 *{box-sizing:border-box}
 body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;margin:0;
 color:#1f2933;background:#f3f8fb;line-height:1.45}
-header{background:linear-gradient(120deg,#0d3550,#1f7fb8 70%,#38aed2);color:#fff;padding:24px 40px}
-header h1{margin:0 0 4px;font-size:24px}
-header p{margin:0;opacity:.85;font-size:13px}
+header{background:#0082fb;color:#fff;padding:22px 40px;display:flex;align-items:center;gap:28px}
+header .logo svg{height:46px;width:auto;display:block}
+header .tagline{font-size:12px;letter-spacing:.4px;opacity:.9;margin-top:6px;white-space:nowrap}
+header h1{margin:0 0 4px;font-size:22px}
+header p{margin:0;opacity:.88;font-size:13px}
 nav{background:#fff;border-bottom:1px solid #dcebf3;padding:8px 40px;font-size:13px;
 position:sticky;top:0;z-index:2}
-nav a{margin-right:14px;color:#1f7fb8;text-decoration:none;white-space:nowrap}
+nav a{margin-right:14px;color:#0069cc;text-decoration:none;white-space:nowrap}
 main{padding:24px 40px;max-width:1400px}
 section{background:#fff;border:1px solid #dcebf3;border-radius:12px;padding:18px 22px;
 margin-bottom:20px}
 h2{margin-top:0;font-size:19px;color:#0f3550}
 h3{font-size:15px;margin:18px 0 8px;color:#243b53}
 .cards{display:flex;flex-wrap:wrap;gap:12px}
-.card{flex:1 1 150px;border:1px solid #dcebf3;border-top:3px solid #5cc6d9;
+.card{flex:1 1 150px;border:1px solid #dcebf3;border-top:3px solid #0082fb;
 border-radius:10px;padding:10px 14px;
 background:#fff}
 .card .v{font-size:20px;font-weight:600}.card .k{font-size:12px;color:#52606d}
@@ -625,8 +637,10 @@ def build_report(engine: BABA, *, title: str, include_charts: bool = True) -> st
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{esc(title)}</title><style>{CSS}</style></head><body>"
-        f"<header><h1>{esc(title)}</h1><p>Generated {generated} by BABA {__version__}. "
-        f"{overview.rows:,} rows x {overview.columns} columns.</p></header>"
+        f'<header><div><div class="logo">{_logo_svg()}</div>'
+        f'<div class="tagline">{esc(TAGLINE)}</div></div>'
+        f"<div><h1>{esc(title)}</h1><p>Generated {generated} by BABA {__version__}. "
+        f"{overview.rows:,} rows x {overview.columns} columns.</p></div></header>"
         f"<nav>{nav}</nav><main>{''.join(parts)}</main>"
         "<footer>Generated locally by BABA. No data left this computer.</footer>"
         "</body></html>"

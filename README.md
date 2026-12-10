@@ -1,3 +1,9 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/assets/baba-logo.svg" alt="baba" width="360">
+</p>
+
+<p align="center"><strong>Understand. Clean. Analyze.</strong></p>
+
 # BABA
 
 **Automated exploratory data analysis, data profiling, data quality assessment and data cleaning for pandas — as a Python library and an optional desktop GUI.**
@@ -14,11 +20,11 @@ Everything runs locally. BABA makes no network calls, sends no telemetry and upl
 | Overview | rows, columns, type composition, missing cells & %, complete rows, duplicate rows, empty rows/columns, memory |
 | Profiling | per-column type, missing, distinct/unique, mode, examples, constant & identifier detection; numeric stats (mean, median, mode, std, variance, min/max/range, Q1–Q3, IQR, skewness, kurtosis); bounded category frequencies; date ranges |
 | Missing values | per-column counts, distribution, identical missing patterns, correlated missingness, type-aware treatment suggestions |
-| Quality checks | duplicates, empty rows/columns, whitespace-only and padded text, invisible characters, inconsistent casing / representations / yes-no spellings, mixed types, numbers stored as text, dates stored as text, invalid and ambiguous dates, constant columns, identifiers, high missingness, placeholder values (`?`, `unknown`, `-999`), infinite values, high-cardinality text |
+| Quality checks | duplicates, empty rows/columns, whitespace-only and padded text, invisible characters, inconsistent casing / representations / yes-no spellings, mixed types, numbers stored as text (incl. decimal commas), dates stored as text, invalid and ambiguous dates, constant columns, single-value flag columns, identifiers, high and moderate missingness, placeholder values (`?`, `unknown`, `-999`), infinite values, high-cardinality text |
 | Correlation | Pearson and Spearman on compatible numeric columns, strong-pair listing |
 | Outliers | IQR and z-score, with thresholds and row indexes — reported, never removed automatically |
 | Charts | histograms, box plots, bar charts, correlation heatmaps, scatter plots, missing-value charts and matrix |
-| Cleaning | 6 safe operations (applied automatically when you call `clean()`), 13 approval-required operations, editable/serialisable cleaning plans |
+| Cleaning | 6 safe operations (applied automatically when you call `clean()`), 14 approval-required operations, editable/serialisable cleaning plans |
 | Audit | every executed operation recorded with parameters, affected rows/cells, timing, warnings, verification |
 | Validation | before/after metrics, row/column accounting, untouched-column integrity, original-data integrity, type-change and distribution-shift warnings |
 | Output | cleaned CSV/XLSX, `cleaning_log.csv`, `eda_report.html` |
@@ -81,7 +87,8 @@ plan = baba.suggest_cleaning()
 for op in plan:
     print(op.op_id, op.category, op.describe(), "|", op.risks)
 
-plan.approve("op-0012")  # approve a recommendation by id
+first = plan.approval_operations[0]
+plan.approve(first.op_id)  # approve a recommendation by its id
 plan.add("impute_median", ["age"]).approve()  # add your own
 plan.add("parse_dates", ["joined"], format="%d/%m/%Y").approve()
 
@@ -114,6 +121,7 @@ src/baba/
   engine.py         BABA – the single shared engine (API and GUI both use it)
   dataset.py        protected original + working copy, fingerprinting, search/paging helpers
   config.py         BABAConfig thresholds and limits
+  _brand.py         name, tagline and access to the packaged logo/icon (assets/)
   exceptions.py     BABAError hierarchy
   io/               reader.py (CSV/XLSX/DataFrame), exporter.py (atomic CSV/XLSX/text writes)
   eda/              inference, overview, profiling, statistics, missing, correlation, outliers, visualization
@@ -151,8 +159,8 @@ Input: `.csv`, `.tsv`, `.txt` (delimited), `.xlsx`, `.xlsm`, pandas DataFrames. 
 
 ## Development
 
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [CHANGELOG.md](CHANGELOG.md). Examples live in [examples/](examples/).
+See [docs/DEVELOPMENT.md](https://github.com/falconinformatics/baba/blob/main/docs/DEVELOPMENT.md) and [CHANGELOG.md](https://github.com/falconinformatics/baba/blob/main/CHANGELOG.md). Examples live in [examples/](https://github.com/falconinformatics/baba/tree/main/examples).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/falconinformatics/baba/blob/main/LICENSE).

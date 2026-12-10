@@ -16,7 +16,6 @@ import pandas as pd
 
 SUCCESS = "success"
 FAILED = "failed"
-SKIPPED = "skipped"
 
 
 @dataclass

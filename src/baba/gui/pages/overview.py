@@ -33,11 +33,10 @@ def type_distribution_figure(overview: DatasetOverview) -> Figure:
     fig = Figure(figsize=(5, 3), layout="constrained")
     ax = fig.add_subplot()
     items = [(k, v) for k, v in overview.type_counts.items() if v]
-    palette = [viz.PRIMARY, viz.SECONDARY, "#7a9be0", "#8fd3c7", "#b6c9f0", viz.MUTED]
     bars = ax.bar(
         [k for k, _ in items],
         [v for _, v in items],
-        color=[palette[i % len(palette)] for i in range(len(items))],
+        color=[viz.TYPE_COLORS.get(k, viz.MUTED) for k, _ in items],
         width=0.6,
     )
     ax.bar_label(bars, padding=3, color=viz.INK, fontsize=9)

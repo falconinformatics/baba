@@ -1,0 +1,6 @@
+# Extra files for the source distribution (the wheel only contains src/baba).
+include CHANGELOG.md
+graft tests
+graft examples
+graft docs
+global-exclude __pycache__ *.py[cod] .DS_Store

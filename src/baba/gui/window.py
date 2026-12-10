@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from importlib import resources
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent, QFont, QIcon, QPixmap
+from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtGui import QCloseEvent, QFont, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from baba._brand import NAME, TAGLINE, asset_text
 from baba._version import __version__
 from baba.gui.pages import PAGE_CLASSES, HomePage
 from baba.gui.pages.base import Page
@@ -33,21 +35,37 @@ def resource_text(name: str) -> str:
     return resources.files(RESOURCES).joinpath(name).read_text(encoding="utf-8")
 
 
+def svg_pixmap(name: str, width: int, scale: float = 1.0) -> QPixmap:
+    """Render a packaged brand SVG to a crisp pixmap ``width`` logical pixels wide."""
+    renderer = QSvgRenderer(QByteArray(asset_text(name).encode("utf-8")))
+    box = renderer.viewBoxF()
+    height = round(width * box.height() / box.width()) if box.width() else width
+    image = QImage(round(width * scale), round(height * scale), QImage.Format.Format_ARGB32)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    renderer.render(painter)
+    painter.end()
+    pixmap = QPixmap.fromImage(image)
+    pixmap.setDevicePixelRatio(scale)
+    return pixmap
+
+
 def apply_style(app: QApplication) -> None:
     font = QFont("Segoe UI", 10)
     font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
     app.setFont(font)
     app.setStyleSheet(resource_text("style.qss"))
-    pixmap = QPixmap()
-    pixmap.loadFromData(resource_text("icon.svg").encode("utf-8"), "SVG")
-    if not pixmap.isNull():
-        app.setWindowIcon(QIcon(pixmap))
+    icon = QIcon()
+    for size in (16, 24, 32, 48, 64, 128, 256):
+        icon.addPixmap(svg_pixmap("icon.svg", size))
+    app.setWindowIcon(icon)
 
 
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle(f"BABA {__version__} — Data profiling & cleaning")
+        self.setWindowTitle(f"{NAME} {__version__} — {TAGLINE}")
         self.resize(1280, 820)
         self.state = AppState(self)
 
@@ -62,16 +80,17 @@ class MainWindow(QMainWindow):
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(0, 0, 0, 16)
         side.setSpacing(0)
-        # Two-tone panel: lighter brand header, a fine darker rule, then the nav area.
         brand_box = QWidget()
         brand_box.setObjectName("brandBox")
         brand_box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         brand_layout = QVBoxLayout(brand_box)
-        brand_layout.setContentsMargins(26, 28, 16, 22)
-        brand_layout.setSpacing(2)
-        brand = QLabel("BABA")
+        brand_layout.setContentsMargins(24, 28, 16, 22)
+        brand_layout.setSpacing(10)
+        brand = QLabel()
         brand.setObjectName("brandMark")
-        tagline = QLabel("Data profiling & cleaning")
+        brand.setPixmap(svg_pixmap("baba-logo-white.svg", 168, self.screen().devicePixelRatio()))
+        brand.setAccessibleName(NAME)
+        tagline = QLabel(TAGLINE)
         tagline.setObjectName("brandSub")
         brand_layout.addWidget(brand)
         brand_layout.addWidget(tagline)

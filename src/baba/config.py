@@ -24,8 +24,6 @@ class BABAConfig:
     #: Maximum distinct values for a text column to be called categorical
     #: regardless of the distinct ratio.
     categorical_max_distinct: int = 50
-    #: Maximum distinct/non-null ratio for a text column to be categorical.
-    categorical_max_ratio: float = 0.5
 
     # --- Statistics -----------------------------------------------------
     min_obs_mean: int = 1

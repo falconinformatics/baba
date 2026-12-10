@@ -100,7 +100,6 @@ class HomePage(Page):
         self.info = QTextEdit()
         self.info.setReadOnly(True)
         self.layout_.addWidget(self.info, 1)
-        self._pending_path: str | None = None
 
     def browse(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Open dataset", "", FILE_FILTER)
@@ -149,7 +148,6 @@ class HomePage(Page):
         if options is None:
             return
         self.status.setText(f"Loading {Path(path).name}…")
-        self._pending_path = path
         self.state.run(
             f"Loading {Path(path).name}",
             lambda: BABA(path, **options),

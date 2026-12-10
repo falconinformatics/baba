@@ -23,6 +23,8 @@ pip install -e ".[dev]"
 | `src/baba/cleaning/` | operation registry (`base.py`), operations, plans, recommendations, executor |
 | `src/baba/history/`, `validation/`, `reporting/` | audit trail, validation, HTML report |
 | `src/baba/gui/` | PySide6 front-end; presentation only |
+| `src/baba/assets/`, `src/baba/_brand.py` | logo and app icon (SVG) shared by the GUI and the HTML report; tagline |
+| `docs/assets/` | logo files for the README and other docs |
 | `tests/unit`, `tests/integration`, `tests/gui`, `tests/end_to_end` | test suites |
 | `examples/` | runnable examples using synthetic data |
 
@@ -61,6 +63,7 @@ GUI tests set `QT_QPA_PLATFORM=offscreen` automatically (see `tests/conftest.py`
 
 ```bash
 python -m build             # dist/baba-0.6.1-py3-none-any.whl and dist/baba-0.6.1.tar.gz
+twine check --strict dist/*  # metadata and README render as PyPI will show them
 ```
 
 Verify in clean environments before any release:

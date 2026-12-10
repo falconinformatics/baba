@@ -15,6 +15,7 @@ from typing import Literal
 import matplotlib
 import matplotlib.colors
 import matplotlib.font_manager
+import matplotlib.patches
 import matplotlib.text
 import numpy as np
 import pandas as pd
@@ -23,12 +24,29 @@ from matplotlib.figure import Figure
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.statistics import finite_values, safe_value_counts
 
-# Theme: classic cyan/blue with pastel tints (shared with the GUI and report).
-PRIMARY = "#2b8cc4"  # ocean blue: main series
-SECONDARY = "#5cc6d9"  # cyan
-PASTEL = "#cfeaf5"  # pastel sky: fills
-ACCENT = "#e5737f"  # soft coral: attention (high missingness, medians, outliers)
-MUTED = "#a9bccb"
+# Theme: a muted, cyan-led categorical palette, validated for colour-vision
+# deficiency (adjacent pairs) in this fixed order. Never cycle it by rank.
+CYAN = "#0e9fbf"
+AMBER = "#e3862f"
+INDIGO = "#5468d6"
+JADE = "#1a9e78"
+VIOLET = "#8b62cf"
+ROSE = "#d9668f"
+CATEGORICAL = (CYAN, AMBER, INDIGO, JADE, VIOLET, ROSE)
+#: Each column type keeps one colour wherever it appears.
+TYPE_COLORS = {
+    "numeric": CYAN,
+    "categorical": INDIGO,
+    "boolean": JADE,
+    "datetime": VIOLET,
+    "mixed": AMBER,
+    "other": ROSE,
+    "empty": "#a9b6c2",
+}
+PRIMARY = CYAN  # single-series default
+PASTEL = "#d3eef4"  # light fill for box bodies
+ACCENT = ROSE  # attention (high missingness, outliers)
+MUTED = "#a9b6c2"
 INK = "#1d3b53"  # titles
 SUBTLE = "#5f7a8f"  # axis labels and ticks
 GRID = "#e4eef4"
@@ -44,13 +62,13 @@ def _pick_font() -> str:
 
 
 FONT_FAMILY = _pick_font()
-#: Diverging blue-white-coral map for correlations.
+#: Diverging map: teal-blue (negative) through neutral grey to rose (positive).
 DIVERGING = matplotlib.colors.LinearSegmentedColormap.from_list(
-    "baba_diverging", ["#2166ac", "#6fb7dd", "#f7fbfd", "#f4a6ad", "#c2364a"]
+    "baba_diverging", ["#0b6f8a", "#6cc0d4", "#eeeeee", "#e9a3bd", "#b4436f"]
 )
-#: White-to-blue map for the missing-value matrix (blue = missing).
+#: Sequential cyan ramp for the missing-value matrix (darker = missing).
 NULLITY = matplotlib.colors.LinearSegmentedColormap.from_list(
-    "baba_nullity", ["#f4f9fc", "#1f6fa3"]
+    "baba_nullity", ["#f5fafc", "#0b7f99"]
 )
 _FIGSIZE = (6.4, 3.8)
 _MPL_VERSION = tuple(int(p) for p in matplotlib.__version__.split(".")[:2] if p.isdigit())
@@ -110,12 +128,12 @@ def histogram(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
         return _message(fig, f"{name}: no finite values to plot")
     ax = fig.add_subplot()
     if np.unique(values).size == 1:
-        ax.bar([str(values[0])], [values.size], color=PRIMARY)
+        ax.bar([str(values[0])], [values.size], color=CYAN)
         ax.set_title(f"{name} (constant column)")
     else:
         edges = np.histogram_bin_edges(values, bins="auto")
         bins = min(len(edges) - 1, config.histogram_max_bins)
-        ax.hist(values, bins=bins, color=PRIMARY, edgecolor="white", linewidth=0.6, alpha=0.9)
+        ax.hist(values, bins=bins, color=CYAN, edgecolor="white", linewidth=0.8)
         ax.set_title(f"Distribution of {name}")
     ax.set_xlabel(name)
     ax.set_ylabel("Count")
@@ -164,9 +182,17 @@ def boxplot(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
         **_HORIZONTAL,  # type: ignore[arg-type]
         showfliers=True,
         patch_artist=True,
-        boxprops={"facecolor": PASTEL, "edgecolor": PRIMARY},
-        medianprops={"color": ACCENT},
-        flierprops={"marker": "o", "markersize": 3, "markerfacecolor": ACCENT, "alpha": 0.6},
+        boxprops={"facecolor": "#cdebe2", "edgecolor": JADE},
+        whiskerprops={"color": JADE},
+        capprops={"color": JADE},
+        medianprops={"color": INK, "linewidth": 2},
+        flierprops={
+            "marker": "o",
+            "markersize": 4,
+            "markerfacecolor": ROSE,
+            "markeredgecolor": "white",
+            "alpha": 0.8,
+        },
     )
     ax.set_title(f"Box plot of {name}")
     ax.set_xlabel(name)
@@ -184,7 +210,7 @@ def bar_chart(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
     top = counts.head(config.top_categories)
     labels = [_truncate(str(v)) for v in top.index][::-1]
     ax = fig.add_subplot()
-    ax.barh(labels, top.to_numpy()[::-1], color=PRIMARY)
+    ax.barh(labels, top.to_numpy()[::-1], color=INDIGO, height=0.7)
     title = f"Most frequent values of {name}"
     if len(counts) > len(top):
         title += f" (top {len(top)} of {len(counts)})"
@@ -246,7 +272,7 @@ def scatter_plot(df: pd.DataFrame, x: str, y: str, config: BABAConfig = DEFAULT_
     if sampled:
         pair = pair.sample(config.scatter_sample_size, random_state=config.random_seed)
     ax = fig.add_subplot()
-    ax.scatter(pair["x"], pair["y"], s=10, alpha=0.55, color=PRIMARY, edgecolors="none")
+    ax.scatter(pair["x"], pair["y"], s=12, alpha=0.6, color=VIOLET, edgecolors="none")
     ax.set_xlabel(x)
     ax.set_ylabel(y)
     title = f"{y} vs {x}"
@@ -264,12 +290,26 @@ def missing_values_chart(df: pd.DataFrame, config: BABAConfig = DEFAULT_CONFIG) 
     if pct.empty:
         return _message(fig, "No missing values")
     limited = pct.head(config.max_plot_columns)
+    high, moderate = config.high_missing_threshold, config.moderate_missing_threshold
+    levels = {
+        ROSE: f"High (≥ {high:g}%)",
+        AMBER: f"Moderate ({moderate:g}–{high:g}%)",
+        CYAN: f"Low (< {moderate:g}%)",
+    }
+    colors = [ROSE if v >= high else AMBER if v >= moderate else CYAN for v in limited]
     ax = fig.add_subplot()
-    colors = [ACCENT if v >= config.high_missing_threshold else PRIMARY for v in limited]
     ax.barh(
         [_truncate(str(c)) for c in limited.index][::-1],
         limited.to_numpy()[::-1],
         color=colors[::-1],
+        height=0.7,
+    )
+    present = [c for c in levels if c in colors]
+    ax.legend(
+        handles=[matplotlib.patches.Patch(color=c, label=levels[c]) for c in present],
+        loc="lower right",
+        fontsize=8,
+        frameon=False,
     )
     ax.set_xlim(0, 100)
     ax.set_xlabel("Missing (%)")
