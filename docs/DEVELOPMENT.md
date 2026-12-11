@@ -10,7 +10,7 @@ python -m venv .venv
 pip install -e ".[dev]"
 ```
 
-`dev` installs pytest, pytest-qt, ruff, mypy, pandas-stubs, build and PySide6.
+`dev` installs pytest, pytest-qt, pytest-cov, ruff, mypy, pandas-stubs, build, twine and PySide6.
 
 ## Project structure
 
@@ -23,8 +23,13 @@ pip install -e ".[dev]"
 | `src/baba/cleaning/` | operation registry (`base.py`), operations, plans, recommendations, executor |
 | `src/baba/history/`, `validation/`, `reporting/` | audit trail, validation, HTML report |
 | `src/baba/gui/` | PySide6 front-end; presentation only |
-| `src/baba/assets/`, `src/baba/_brand.py` | logo and app icon (SVG) shared by the GUI and the HTML report; tagline |
-| `docs/assets/` | logo files for the README and other docs |
+| `src/baba/theme.py` | design tokens: the official palette and every colour used by the GUI stylesheet, the charts and the HTML report |
+| `src/baba/assets/`, `src/baba/_brand.py` | packaged official logo and icon (SVG + PNG), the Falcon Informatics logo and the tagline, shared by the GUI and the HTML report |
+| `src/baba/_about.py` | product, company, author and licence details shown on the About page |
+| `src/baba/gui/titlebar.py` | the custom Windows title bar (native resizing, snapping and window controls are kept) |
+| `src/baba/gui/resources/` | Qt stylesheet template (`style.qss`, filled from `baba.theme`) and small UI icons |
+| `branding/source/` | the official logo and icon artwork as supplied (kept unchanged) |
+| `branding/exported/` | verified vector traces (SVG) and transparent PNG exports used by the README and the package |
 | `tests/unit`, `tests/integration`, `tests/gui`, `tests/end_to_end` | test suites |
 | `examples/` | runnable examples using synthetic data |
 
@@ -47,6 +52,21 @@ def my_op(df: pd.DataFrame, columns: list[str], x: int = 1) -> OperationOutcome:
 
 It must not modify `df`, must return an `OperationOutcome` with accurate affected counts, and becomes available to plans, the GUI "Add operation" dialog and the history automatically. Anything that can change interpretation of data must be `APPROVAL`.
 
+## Brand and theme
+
+* The tagline is `Make Data Trustworthy.` (secondary line: `Understand. Clean. Analyze.`),
+  defined once in `src/baba/_brand.py`.
+* The palette is deep navy `#012050`, classic blue `#105FB6`, pale sky blue `#B1D6F0`,
+  cool light grey `#DFE2E8` and burnt orange `#D14726`, defined once in `src/baba/theme.py`.
+  Navy and blue are primary, sky blue, grey and white are secondary, and orange is an accent
+  for warnings only. A test fails if a hex colour appears in any other Python module or in
+  `style.qss`, and another checks WCAG AA text contrast for every text/background token pair.
+* The logo artwork is used unchanged in its original colour (`#0F013C`). On the navy sidebar
+  it sits on a white plate; never recolour, redraw or stretch it.
+* The SVGs in `branding/exported/` were traced from the supplied artwork and checked against
+  it (98.8% pixel overlap for the logo, 99.6% for the icon; the rest is edge anti-aliasing).
+  `src/baba/assets/` holds byte-identical copies plus smaller PNGs.
+
 ## Quality commands
 
 ```bash
@@ -55,6 +75,7 @@ ruff format --check .
 mypy src/
 pytest                      # all suites; GUI tests run offscreen
 pytest -m "not gui"         # without Qt
+pytest --cov=baba --cov-report=term-missing   # coverage
 ```
 
 GUI tests set `QT_QPA_PLATFORM=offscreen` automatically (see `tests/conftest.py`).
@@ -66,17 +87,31 @@ python -m build             # dist/baba-0.6.1-py3-none-any.whl and dist/baba-0.6
 twine check --strict dist/*  # metadata and README render as PyPI will show them
 ```
 
-Verify in clean environments before any release:
+Verify in clean environments before any release (Linux/macOS paths; on Windows use
+`.venv-core\Scripts\python.exe` and so on):
 
 ```bash
-python -m venv /tmp/core && /tmp/core/bin/pip install dist/baba-0.6.1-py3-none-any.whl
-/tmp/core/bin/python -c "import baba, sys; assert 'PySide6' not in sys.modules"
-python -m venv /tmp/gui && /tmp/gui/bin/pip install "dist/baba-0.6.1-py3-none-any.whl[gui]"
-/tmp/gui/bin/baba-gui --smoke-test
-/tmp/gui/bin/python -m baba.gui --smoke-test
+python -m venv .venv-core && .venv-core/bin/pip install dist/baba-0.6.1-py3-none-any.whl
+.venv-core/bin/python -c "import baba, sys; assert 'PySide6' not in sys.modules"
+python -m venv .venv-gui && .venv-gui/bin/pip install "dist/baba-0.6.1-py3-none-any.whl[gui]"
+.venv-gui/bin/baba-gui --smoke-test
+.venv-gui/bin/python -m baba.gui --smoke-test
 ```
 
-The version lives in `src/baba/_version.py`. Do not publish to PyPI without the maintainers' authorisation.
+`--smoke-test` builds the main window with every page and exits; on a headless machine set
+`QT_QPA_PLATFORM=offscreen`.
+
+## Releasing
+
+1. Set the version in `src/baba/_version.py` and `LATEST_UPDATE` in `src/baba/_about.py`.
+2. Move the changelog entry from "pending" to the publication date.
+3. Make sure every quality command passes and CI is green on `main`. The README images
+   load from `https://raw.githubusercontent.com/falconinformatics/baba/main/...`, so
+   `branding/exported/` must be on `main` before publishing, or the logo will not show on PyPI.
+4. Build from a clean checkout (`rm -rf dist build src/*.egg-info`, then `python -m build`),
+   run `twine check --strict dist/*` and the clean-environment checks above.
+5. Upload with `twine upload dist/*` using a PyPI API token. CI never publishes.
+   Only maintainers authorised by Falcon Informatics publish releases.
 
 ## Contributing
 

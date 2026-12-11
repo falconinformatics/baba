@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
+import numpy as np
 import pandas as pd
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
@@ -23,7 +24,25 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from baba.theme import NAVY, TOKENS
+
 _Index = QModelIndex | QPersistentModelIndex
+
+
+def set_tone(widget: QWidget, tone: str | None) -> None:
+    """Set the ``tone`` style property (success, warning, error) and re-apply the style."""
+    widget.setProperty("tone", tone or "")
+    style = widget.style()
+    style.unpolish(widget)
+    style.polish(widget)
+
+
+def status_label(text: str = "") -> QLabel:
+    """A status message line; colour it with :func:`set_tone`."""
+    label = QLabel(text)
+    label.setObjectName("statusText")
+    label.setWordWrap(True)
+    return label
 
 
 def _format(value: Any) -> str:
@@ -41,15 +60,30 @@ def _format(value: Any) -> str:
     return str(value)
 
 
+def _is_missing(value: Any) -> bool:
+    try:
+        return value is None or (not isinstance(value, (list, dict)) and bool(pd.isna(value)))
+    except (TypeError, ValueError):
+        return False
+
+
 class DataFrameModel(QAbstractTableModel):
     """Read-only model over a DataFrame. Qt only requests visible cells,
     and callers pass a bounded page, so large datasets are never fully rendered."""
 
-    def __init__(self, frame: pd.DataFrame | None = None, show_index: bool = False) -> None:
+    def __init__(
+        self,
+        frame: pd.DataFrame | None = None,
+        show_index: bool = False,
+        highlight_missing: bool = False,
+    ) -> None:
         super().__init__()
         self._frame = frame if frame is not None else pd.DataFrame()
         self._show_index = show_index
-        self._missing_color = QColor("#fdeef0")
+        #: Shade missing cells. On for raw data; off for derived tables, where an
+        #: empty cell (e.g. "mean" of a text column) is not a missing value.
+        self.highlight_missing = highlight_missing
+        self._missing_color = QColor(TOKENS["missing_cell"])
 
     def set_frame(self, frame: pd.DataFrame) -> None:
         self.beginResetModel()
@@ -72,22 +106,29 @@ class DataFrameModel(QAbstractTableModel):
         value = self._frame.iat[index.row(), index.column()]
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
             text = _format(value)
+            if role == Qt.ItemDataRole.ToolTipRole and not text and _is_missing(value):
+                return "Missing value"
             return text if role == Qt.ItemDataRole.DisplayRole else (text[:500] or None)
-        if role == Qt.ItemDataRole.BackgroundRole:
-            try:
-                if value is None or (not isinstance(value, (list, dict)) and pd.isna(value)):
-                    return self._missing_color
-            except (TypeError, ValueError):
-                return None
+        if role == Qt.ItemDataRole.BackgroundRole and self.highlight_missing and _is_missing(value):
+            return self._missing_color
+        if role == Qt.ItemDataRole.TextAlignmentRole and isinstance(
+            value, (int, float, np.integer, np.floating)
+        ):
+            return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         return None
 
     def headerData(
         self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole
     ) -> Any:
-        if role != Qt.ItemDataRole.DisplayRole:
+        if role not in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+            return None
+        if role == Qt.ItemDataRole.ToolTipRole and orientation != Qt.Orientation.Horizontal:
             return None
         if orientation == Qt.Orientation.Horizontal:
-            return str(self._frame.columns[section])
+            name = str(self._frame.columns[section])
+            if role == Qt.ItemDataRole.ToolTipRole:
+                return f"{name} ({self._frame.dtypes.iloc[section]})"
+            return name
         return str(self._frame.index[section]) if self._show_index else str(section + 1)
 
 
@@ -108,13 +149,19 @@ def make_table_view(model: QAbstractTableModel | None = None, stretch: bool = Fa
     return view
 
 
-def set_frame(view: QTableView, frame: pd.DataFrame, show_index: bool = False) -> None:
+def set_frame(
+    view: QTableView,
+    frame: pd.DataFrame,
+    show_index: bool = False,
+    highlight_missing: bool = False,
+) -> None:
     """Show ``frame`` in ``view`` (creating a model if needed) and size the columns."""
     model = view.model()
     if not isinstance(model, DataFrameModel):
-        model = DataFrameModel(frame, show_index)
+        model = DataFrameModel(frame, show_index, highlight_missing)
         view.setModel(model)
     else:
+        model.highlight_missing = highlight_missing
         model.set_frame(frame)
     view.resizeColumnsToContents()
     header = view.horizontalHeader()
@@ -161,7 +208,9 @@ class SummaryCard(QFrame):
         shadow = QGraphicsDropShadowEffect(self)
         shadow.setBlurRadius(18)
         shadow.setOffset(0, 3)
-        shadow.setColor(QColor(16, 70, 110, 28))
+        shadow_color = QColor(NAVY)
+        shadow_color.setAlpha(22)
+        shadow.setColor(shadow_color)
         self.setGraphicsEffect(shadow)
         self.value_label = QLabel(value)
         self.value_label.setObjectName("cardValue")
@@ -185,7 +234,6 @@ class CardGrid(QWidget):
         self.cards: dict[str, SummaryCard] = {}
         for i, title in enumerate(titles):
             card = SummaryCard(title)
-            card.setProperty("tone", str(i % 4))
             self.cards[title] = card
             grid.addWidget(card, i // columns, i % columns)
 
@@ -193,6 +241,11 @@ class CardGrid(QWidget):
         for title, value in values.items():
             if title in self.cards:
                 self.cards[title].set_value(str(value))
+
+    def set_warning(self, title: str, warning: bool) -> None:
+        """Mark a card for attention (burnt-orange top edge)."""
+        if title in self.cards:
+            set_tone(self.cards[title], "warning" if warning else None)
 
 
 def section_label(text: str) -> QLabel:

@@ -61,7 +61,7 @@ def show(qtbot, win: MainWindow, cls: type) -> object:  # type: ignore[no-untype
 
 def test_startup_and_navigation_guard(window: MainWindow) -> None:
     assert window.page_names()[0] == "Import dataset"
-    assert len(window.pages) == 8
+    assert len(window.pages) == 9  # eight workflow pages + About
     window.nav.setCurrentRow(3)
     assert window.stack.currentWidget() is window.page(HomePage)
     assert not (window.nav.item(1).flags() & Qt.ItemFlag.ItemIsEnabled)
@@ -199,6 +199,23 @@ def test_worker_error_path(qtbot, window: MainWindow) -> None:  # type: ignore[n
 
 
 def test_smoke_entry_point() -> None:
-    from baba.gui.main import main
+    """``python -m baba.gui --smoke-test`` starts the GUI and exits cleanly.
 
-    assert main(["--smoke-test"]) == 0
+    Run in a subprocess: quitting a QApplication event loop inside the test
+    process would stop the global thread pool used by later GUI tests.
+    """
+    import os
+    import subprocess
+    import sys
+
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
+    proc = subprocess.run(
+        [sys.executable, "-m", "baba.gui", "--smoke-test"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env=env,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "BABA GUI smoke test OK: 9 pages" in proc.stdout

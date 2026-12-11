@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import json
+import html
 from typing import Any
 
 import pandas as pd
@@ -23,6 +23,101 @@ from baba.eda.inference import BOOLEAN, CATEGORICAL, MIXED, NUMERIC
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
 from baba.gui.widgets import FigureWidget, make_table_view, set_frame
+from baba.theme import TOKENS
+
+
+def _fmt(value: Any) -> str:
+    if value is None:
+        return "–"
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, float):
+        return f"{value:,.4g}" if abs(value) < 1e6 else f"{value:.4e}"
+    if isinstance(value, int):
+        return f"{value:,}"
+    return str(value)
+
+
+def _rows(pairs: list[tuple[str, Any]]) -> str:
+    muted = TOKENS["text_secondary"]
+    return "".join(
+        f'<tr><td style="color:{muted};padding:2px 14px 2px 0">{html.escape(k)}</td>'
+        f"<td>{html.escape(_fmt(v))}</td></tr>"
+        for k, v in pairs
+    )
+
+
+def column_detail_html(details: dict[str, Any]) -> str:
+    """Readable summary of one column profile (``ColumnProfile.to_dict()``)."""
+    e = html.escape
+    parts = [
+        f'<h3 style="margin:0">{e(str(details["name"]))}</h3>',
+        f'<p style="color:{TOKENS["text_secondary"]};margin-top:2px">'
+        f"{e(str(details['semantic_type']))} · stored as {e(str(details['storage_dtype']))}</p>",
+        "<table>"
+        + _rows(
+            [
+                ("Values", details["count"]),
+                ("Missing", f"{details['missing']:,} ({details['missing_percent']:.1f}%)"),
+                ("Distinct", f"{details['distinct']:,} ({details['distinct_percent']:.1f}%)"),
+                ("Most frequent", details["mode"]),
+                ("Frequency of mode", details["mode_frequency"]),
+                ("Constant", details["is_constant"]),
+                ("Potential identifier", details["is_potential_identifier"]),
+            ]
+        )
+        + "</table>",
+    ]
+    numeric = details.get("numeric")
+    if numeric:
+        keys = ["mean", "std", "min", "q1", "median", "q3", "max", "iqr", "skewness", "kurtosis"]
+        parts.append("<h4>Statistics</h4><table>")
+        parts.append(_rows([(k, numeric.get(k)) for k in keys]))
+        parts.append(
+            _rows([("zeros", numeric.get("zeros")), ("negatives", numeric.get("negatives"))])
+        )
+        if numeric.get("infinite_count"):
+            parts.append(_rows([("infinite values", numeric["infinite_count"])]))
+        parts.append("</table>")
+        notes = numeric.get("notes") or []
+        if notes:
+            parts.append("<ul>" + "".join(f"<li>{e(n)}</li>" for n in notes) + "</ul>")
+    categorical = details.get("categorical")
+    if categorical:
+        parts.append("<h4>Most frequent values</h4><table>")
+        parts.append(
+            _rows(
+                [
+                    (str(t["value"]), f"{t['count']:,} ({100 * t['proportion']:.1f}%)")
+                    for t in categorical["top_values"][:15]
+                ]
+            )
+        )
+        parts.append("</table>")
+        if categorical.get("other_count"):
+            parts.append(f"<p>{categorical['other_count']:,} other value(s) not listed.</p>")
+    boolean = details.get("boolean")
+    if boolean:
+        parts.append("<h4>Boolean</h4><table>" + _rows(list(boolean.items())) + "</table>")
+    dt = details.get("datetime")
+    if dt:
+        parts.append(
+            "<h4>Dates</h4><table>"
+            + _rows(
+                [("earliest", dt["min"]), ("latest", dt["max"]), ("range (days)", dt["range_days"])]
+            )
+            + "</table>"
+        )
+        parts.extend(f"<p>{e(n)}</p>" for n in dt.get("notes") or [])
+    flags = details.get("flags") or []
+    if flags:
+        warn = TOKENS["warning_text"]
+        parts.append(
+            f'<h4 style="color:{warn}">Findings</h4><ul>'
+            + "".join(f"<li>{e(str(x))}</li>" for x in flags)
+            + "</ul>"
+        )
+    return "".join(parts)
 
 
 def _tab(*widgets: QWidget, layout: QVBoxLayout | None = None) -> QWidget:
@@ -36,6 +131,7 @@ def _tab(*widgets: QWidget, layout: QVBoxLayout | None = None) -> QWidget:
 
 class EDAPage(Page):
     title = "Exploratory data analysis"
+    nav_title = "EDA"
     subtitle = "Distributions, statistics, correlations and outliers for every column."
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
@@ -183,10 +279,7 @@ class EDAPage(Page):
             self.chart_kind.clear()
             self.chart_kind.addItems(kinds)
             self.chart_kind.blockSignals(False)
-        details = p.to_dict()
-        if p.categorical is not None:
-            details["categorical"]["top_values"] = details["categorical"]["top_values"][:15]
-        self.column_text.setPlainText(json.dumps(details, indent=2, default=str))
+        self.column_text.setHtml(column_detail_html(p.to_dict()))
         kind = self.chart_kind.currentText()
         if kind:
             self.column_chart.set_figure(self.engine.plot(kind, name))  # type: ignore[arg-type]

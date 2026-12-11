@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from baba.engine import BABA
 from baba.gui.state import AppState
@@ -12,6 +13,8 @@ class Page(QWidget):
     """A page that refreshes lazily when shown and the data version changed."""
 
     title = "Page"
+    #: Shorter label for the sidebar (defaults to ``title``).
+    nav_title = ""
     subtitle = ""
     requires_data = True
 
@@ -20,17 +23,38 @@ class Page(QWidget):
         self.state = state
         self._seen_version: tuple[int, int] | None = None
         self.layout_ = QVBoxLayout(self)
-        self.layout_.setContentsMargins(28, 22, 28, 18)
+        self.layout_.setContentsMargins(28, 20, 28, 18)
         self.layout_.setSpacing(12)
+        header = QWidget()
+        header.setObjectName("pageHeader")
+        header.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        header_layout = QVBoxLayout(header)
+        header_layout.setContentsMargins(0, 0, 0, 12)
+        header_layout.setSpacing(2)
         heading = QLabel(self.title)
         heading.setObjectName("pageTitle")
-        self.layout_.addWidget(heading)
+        heading.setAccessibleName(self.title)
+        icon = self.heading_icon()
+        if icon is None:
+            header_layout.addWidget(heading)
+        else:
+            row = QHBoxLayout()
+            row.setSpacing(10)
+            row.addWidget(icon, 0, Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(heading, 0, Qt.AlignmentFlag.AlignVCenter)
+            row.addStretch(1)
+            header_layout.addLayout(row)
         if self.subtitle:
             sub = QLabel(self.subtitle)
             sub.setObjectName("pageSubtitle")
             sub.setWordWrap(True)
-            self.layout_.addWidget(sub)
+            header_layout.addWidget(sub)
+        self.layout_.addWidget(header)
         state.dataset_loaded.connect(self._on_dataset_loaded)
+
+    def heading_icon(self) -> QWidget | None:
+        """Optional small icon shown before the page title."""
+        return None
 
     @property
     def engine(self) -> BABA:

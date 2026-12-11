@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from importlib import resources
+from string import Template
 
-from PySide6.QtCore import QByteArray, Qt
-from PySide6.QtGui import QCloseEvent, QFont, QIcon, QImage, QPainter, QPixmap
-from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtCore import QByteArray, QEvent, Qt
+from PySide6.QtGui import QCloseEvent, QFont, QIcon, QPixmap, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -22,11 +22,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from baba._brand import NAME, TAGLINE, asset_text
-from baba._version import __version__
+from baba._about import version
+from baba._brand import ICON_PNG, LOGO_SVG, NAME, SUBLINE, TAGLINE, TITLE_NAME, asset_bytes
 from baba.gui.pages import PAGE_CLASSES, HomePage
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
+from baba.gui.titlebar import TitleBar, WindowsFrame, native_frame_supported
+from baba.gui.widgets.brand import png_pixmap, svg_pixmap
+from baba.theme import FONT_STACK, qss_tokens
 
 RESOURCES = "baba.gui.resources"
 
@@ -35,42 +38,77 @@ def resource_text(name: str) -> str:
     return resources.files(RESOURCES).joinpath(name).read_text(encoding="utf-8")
 
 
-def svg_pixmap(name: str, width: int, scale: float = 1.0) -> QPixmap:
-    """Render a packaged brand SVG to a crisp pixmap ``width`` logical pixels wide."""
-    renderer = QSvgRenderer(QByteArray(asset_text(name).encode("utf-8")))
-    box = renderer.viewBoxF()
-    height = round(width * box.height() / box.width()) if box.width() else width
-    image = QImage(round(width * scale), round(height * scale), QImage.Format.Format_ARGB32)
-    image.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(image)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    renderer.render(painter)
-    painter.end()
-    pixmap = QPixmap.fromImage(image)
-    pixmap.setDevicePixelRatio(scale)
-    return pixmap
+def resource_url(name: str) -> str:
+    """A packaged GUI resource as a path usable in a Qt stylesheet ``url()``."""
+    return str(resources.files(RESOURCES).joinpath(name)).replace("\\", "/")
+
+
+def stylesheet() -> str:
+    """The Qt stylesheet with every design token from :mod:`baba.theme` filled in."""
+    icons = {
+        "icon_chevron_down": resource_url("chevron-down.svg"),
+        "icon_chevron_up": resource_url("chevron-up.svg"),
+        "icon_check": resource_url("check.svg"),
+    }
+    return Template(resource_text("style.qss")).substitute({**qss_tokens(), **icons})
+
+
+def app_icon() -> QIcon:
+    """The official BABA icon (packaged PNG, transparent background)."""
+    pixmap = QPixmap()
+    pixmap.loadFromData(asset_bytes(ICON_PNG), "PNG")
+    return QIcon(pixmap)
 
 
 def apply_style(app: QApplication) -> None:
-    font = QFont("Segoe UI", 10)
+    family = FONT_STACK.split(",")[0].strip().strip('"')
+    font = QFont(family, 10)
     font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
     app.setFont(font)
-    app.setStyleSheet(resource_text("style.qss"))
-    icon = QIcon()
-    for size in (16, 24, 32, 48, 64, 128, 256):
-        icon.addPixmap(svg_pixmap("icon.svg", size))
-    app.setWindowIcon(icon)
+    app.setStyleSheet(stylesheet())
+    app.setWindowIcon(app_icon())
+
+
+def window_title() -> str:
+    """``Baba <installed version> - <tagline>``."""
+    return f"{TITLE_NAME} {version()} - {TAGLINE}"
 
 
 class MainWindow(QMainWindow):
-    def __init__(self) -> None:
+    def __init__(self, custom_title_bar: bool | None = None) -> None:
+        """``custom_title_bar``: draw the taller BABA title bar (default: on Windows)."""
         super().__init__()
-        self.setWindowTitle(f"{NAME} {__version__} — {TAGLINE}")
+        self.setWindowTitle(window_title())
+        self.setWindowIcon(app_icon())
         self.resize(1280, 820)
+        self.setMinimumSize(960, 620)
         self.state = AppState(self)
+        if custom_title_bar is None:
+            custom_title_bar = native_frame_supported()
+        self.title_bar: TitleBar | None = None
+        self._native_frame: WindowsFrame | None = None
 
         central = QWidget()
-        layout = QHBoxLayout(central)
+        central.setObjectName("windowRoot")
+        outer = QVBoxLayout(central)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        if custom_title_bar:
+            self.setWindowFlags(
+                Qt.WindowType.Window
+                | Qt.WindowType.FramelessWindowHint
+                | Qt.WindowType.WindowSystemMenuHint
+                | Qt.WindowType.WindowMinMaxButtonsHint
+                | Qt.WindowType.WindowCloseButtonHint
+            )
+            icon = png_pixmap(ICON_PNG, 22, self.devicePixelRatioF())
+            self.title_bar = TitleBar(self, icon)
+            outer.addWidget(self.title_bar)
+            if native_frame_supported():
+                self._native_frame = WindowsFrame(self, self.title_bar)
+        body = QWidget()
+        outer.addWidget(body, 1)
+        layout = QHBoxLayout(body)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         sidebar = QWidget()
@@ -78,38 +116,50 @@ class MainWindow(QMainWindow):
         sidebar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         sidebar.setFixedWidth(248)
         side = QVBoxLayout(sidebar)
-        side.setContentsMargins(0, 0, 0, 16)
+        side.setContentsMargins(16, 14, 16, 14)
         side.setSpacing(0)
+        # The logo keeps its original dark artwork, so it sits on a white plate
+        # rather than directly on the navy sidebar.
         brand_box = QWidget()
         brand_box.setObjectName("brandBox")
         brand_box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         brand_layout = QVBoxLayout(brand_box)
-        brand_layout.setContentsMargins(24, 28, 16, 22)
-        brand_layout.setSpacing(10)
-        brand = QLabel()
-        brand.setObjectName("brandMark")
-        brand.setPixmap(svg_pixmap("baba-logo-white.svg", 168, self.screen().devicePixelRatio()))
-        brand.setAccessibleName(NAME)
+        brand_layout.setContentsMargins(10, 6, 10, 6)
+        brand_layout.setSpacing(1)
+        self.brand_logo = QLabel()
+        self.brand_logo.setObjectName("brandMark")
+        self.brand_logo.setPixmap(svg_pixmap(LOGO_SVG, 120, self.devicePixelRatioF()))
+        self.brand_logo.setAccessibleName(NAME)
+        self.brand_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         tagline = QLabel(TAGLINE)
-        tagline.setObjectName("brandSub")
-        brand_layout.addWidget(brand)
+        tagline.setObjectName("brandTagline")
+        tagline.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        subline = QLabel(SUBLINE)
+        subline.setObjectName("brandSub")
+        subline.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        brand_layout.addWidget(self.brand_logo)
         brand_layout.addWidget(tagline)
+        brand_layout.addWidget(subline)
+        self.nav = QListWidget()
+        self.nav.setObjectName("nav")
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setAccessibleName("Navigation")
+        side.addWidget(self.nav, 1)
+        # Brand plate sits at the bottom-left of the sidebar, above the footer.
+        side.addSpacing(10)
         side.addWidget(brand_box)
+        side.addSpacing(12)
         rule = QFrame()
         rule.setObjectName("sidebarRule")
         rule.setFixedHeight(1)
         side.addWidget(rule)
-        side.addSpacing(14)
-        self.nav = QListWidget()
-        self.nav.setObjectName("nav")
-        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        side.addWidget(self.nav, 1)
-        footer = QLabel(f"v{__version__} · runs locally")
+        side.addSpacing(10)
+        footer = QLabel(f"v{version()}  ·  Falcon Informatics")
         footer.setObjectName("sidebarFooter")
-        footer.setContentsMargins(26, 0, 16, 0)
+        footer.setContentsMargins(14, 0, 0, 0)
         side.addWidget(footer)
         self.stack = QStackedWidget()
+        self.stack.setObjectName("pages")
         layout.addWidget(sidebar)
         layout.addWidget(self.stack, 1)
         self.setCentralWidget(central)
@@ -119,7 +169,9 @@ class MainWindow(QMainWindow):
             page = cls(self.state)
             self.pages.append(page)
             self.stack.addWidget(page)
-            self.nav.addItem(QListWidgetItem(page.title))
+            item = QListWidgetItem(page.nav_title or page.title)
+            item.setToolTip(page.subtitle)
+            self.nav.addItem(item)
         self.nav.currentRowChanged.connect(self._navigate)
 
         self.progress = QProgressBar()
@@ -139,6 +191,26 @@ class MainWindow(QMainWindow):
         self.state.data_changed.connect(self._data_changed)
         self._update_nav()
         self.nav.setCurrentRow(0)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self._native_frame is not None and not self._native_frame.hwnd:
+            self._native_frame.attach(int(self.winId()))
+
+    def nativeEvent(
+        self, event_type: QByteArray | bytes | bytearray | memoryview, message: int
+    ) -> object:
+        name = event_type.data() if isinstance(event_type, QByteArray) else bytes(event_type)
+        if self._native_frame is not None and name == b"windows_generic_MSG":
+            handled = self._native_frame.handle(int(message))
+            if handled is not None:
+                return handled
+        return super().nativeEvent(event_type, message)
+
+    def changeEvent(self, event: QEvent) -> None:
+        if event.type() == QEvent.Type.WindowStateChange and self.title_bar is not None:
+            self.title_bar.update_state()
+        super().changeEvent(event)
 
     def page_names(self) -> list[str]:
         return [p.title for p in self.pages]
@@ -161,7 +233,7 @@ class MainWindow(QMainWindow):
             item.setFlags(
                 flags | Qt.ItemFlag.ItemIsEnabled if enabled else flags & ~Qt.ItemFlag.ItemIsEnabled
             )
-            item.setToolTip("" if enabled else "Load a dataset first")
+            item.setToolTip(page.subtitle if enabled else "Load a dataset first")
 
     def _navigate(self, row: int) -> None:
         if row < 0:

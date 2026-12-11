@@ -38,6 +38,8 @@ def _numeric_column(df: pd.DataFrame, col: str) -> pd.Series:
 def _fill(series: pd.Series, value: Any, warnings: list[str], col: str) -> pd.Series:
     """Fill missing values, widening integer dtypes when the fill is fractional."""
     dtype = series.dtype
+    if not series.isna().any():
+        return series.copy()
     if (
         ptypes.is_integer_dtype(dtype)
         and isinstance(value, float)

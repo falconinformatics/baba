@@ -7,7 +7,16 @@ from pathlib import Path
 import pandas as pd
 
 from baba import BABA, CleaningPlan
-from baba._brand import TAGLINE, asset_text
+from baba._brand import (
+    ICON_PNG,
+    ICON_SVG,
+    LOGO_PNG,
+    LOGO_SVG,
+    SUBLINE,
+    TAGLINE,
+    asset_bytes,
+    asset_text,
+)
 
 
 def test_profile_by_type(messy_df: pd.DataFrame) -> None:
@@ -38,11 +47,18 @@ def test_plan_and_history_helpers(messy_df: pd.DataFrame) -> None:
 
 def test_report_carries_logo_and_tagline(messy_df: pd.DataFrame, tmp_path: Path) -> None:
     html = Path(BABA(data=messy_df).generate_report(tmp_path / "r.html")).read_text("utf-8")
-    assert TAGLINE in html
-    assert 'aria-label="BABA"' in html and "<svg " in html
+    assert TAGLINE in html and SUBLINE in html
+    assert 'aria-label="BABA logo"' in html and "<svg " in html
+    # the original logo artwork colour, not a recoloured variant
+    assert 'fill="#0f013c"' in html
+    # self-contained: no remote images, fonts or stylesheets
     assert "http://" not in html and "https://" not in html
+    assert "<link" not in html and "@import" not in html
+    assert "@media print" in html
 
 
 def test_brand_assets_are_packaged() -> None:
-    for name in ("icon.svg", "baba-logo-white.svg"):
+    for name in (LOGO_SVG, ICON_SVG):
         assert asset_text(name).lstrip().startswith("<svg")
+    for name in (LOGO_PNG, ICON_PNG):
+        assert asset_bytes(name)[:8] == b"\x89PNG\r\n\x1a\n"

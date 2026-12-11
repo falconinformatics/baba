@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QFileDialog,
     QGridLayout,
-    QLabel,
     QListWidget,
     QPushButton,
     QWidget,
@@ -17,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
+from baba.gui.widgets import section_label, set_tone, status_label
 
 
 class ExportPage(Page):
@@ -25,10 +25,14 @@ class ExportPage(Page):
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)
-        self.layout_.addWidget(
-            QLabel("Exports use the current (cleaned) data. The source file is never overwritten.")
+        self.status = status_label(
+            "Exports use the current (cleaned) data. The source file is never overwritten, "
+            "and files are written atomically (a failed export leaves no partial file)."
         )
+        self.layout_.addWidget(self.status)
         grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(10)
         self.csv_button = QPushButton("Export data as CSV…")
         self.xlsx_button = QPushButton("Export data as XLSX…")
         self.report_button = QPushButton("Generate HTML report…")
@@ -49,7 +53,7 @@ class ExportPage(Page):
         grid.addWidget(self.log_button, 2, 0)
         grid.addWidget(self.all_button, 2, 1)
         self.layout_.addLayout(grid)
-        self.layout_.addWidget(QLabel("Export log"))
+        self.layout_.addWidget(section_label("Export log"))
         self.log = QListWidget()
         self.layout_.addWidget(self.log, 1)
 
@@ -69,10 +73,14 @@ class ExportPage(Page):
 
     def _done(self, message: str) -> None:
         self.log.insertItem(0, f"✔ {message}")
+        self.status.setText(message)
+        set_tone(self.status, "success")
         self.state.message.emit(message)
 
     def _failed(self, message: str) -> None:
         self.log.insertItem(0, f"✖ {message}")
+        self.status.setText(f"Export failed: {message}")
+        set_tone(self.status, "error")
         self.state.error.emit(message)
 
     def export_data(self, fmt: str) -> None:

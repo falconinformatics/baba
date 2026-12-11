@@ -28,6 +28,21 @@ def finite_values(series: pd.Series) -> tuple[np.ndarray, int]:
     return arr[np.isfinite(arr)], int(inf_mask.sum())
 
 
+def arithmetic_overflows(values: np.ndarray) -> bool:
+    """True when sums or spreads of ``values`` exceed the float64 range.
+
+    Values near +/-1.8e308 are finite but their mean, variance or range is
+    not, so moment-based statistics cannot be computed for them.
+    """
+    if values.size == 0:
+        return False
+    with np.errstate(over="ignore", invalid="ignore"):
+        spread = float(values.max()) - float(values.min())
+        total = float(np.sum(np.abs(values)))
+        square = float(np.sum(np.square(values - values.mean())))
+    return not (np.isfinite(spread) and np.isfinite(total) and np.isfinite(square))
+
+
 def _num(value: Any) -> float | None:
     if value is None:
         return None
@@ -77,7 +92,17 @@ def numeric_statistics(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -
     if n < config.min_obs_mean:
         result.notes.append("No finite values: statistics unavailable.")
         return result
+    if arithmetic_overflows(values):
+        result.notes.append(
+            "Values are too large in magnitude for 64-bit floating-point arithmetic; "
+            "statistics that overflow (such as the mean, variance or range) are left empty."
+        )
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        _fill_numeric(result, values, n, config)
+    return result
 
+
+def _fill_numeric(result: NumericStats, values: np.ndarray, n: int, config: BABAConfig) -> None:
     result.mean = _num(values.mean())
     result.min = _num(values.min())
     result.max = _num(values.max())
@@ -110,7 +135,7 @@ def numeric_statistics(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -
         result.notes.append(f"Standard deviation needs at least {config.min_obs_std} observations.")
     if constant:
         result.notes.append("Constant column: shape statistics are undefined.")
-        return result
+        return
     if n >= config.min_obs_skew:
         result.skewness = _num(sstats.skew(values, bias=False))
     else:
@@ -119,7 +144,6 @@ def numeric_statistics(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -
         result.kurtosis = _num(sstats.kurtosis(values, fisher=True, bias=False))
     else:
         result.notes.append(f"Kurtosis needs at least {config.min_obs_kurtosis} observations.")
-    return result
 
 
 @dataclass

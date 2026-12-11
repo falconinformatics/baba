@@ -14,6 +14,7 @@ import pandas as pd
 
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.inference import NUMERIC, ColumnTypeInfo, infer_types
+from baba.eda.statistics import arithmetic_overflows
 
 CorrelationMethod = Literal["pearson", "spearman"]
 CAUSATION_NOTE = (
@@ -58,6 +59,9 @@ def numeric_frame(
         values = values.where(np.isfinite(values))
         if values.nunique(dropna=True) <= 1:
             excluded[name] = "constant or no finite values"
+            continue
+        if arithmetic_overflows(values.dropna().to_numpy(dtype=float)):
+            excluded[name] = "values too large in magnitude for 64-bit arithmetic"
             continue
         data[name] = values
     return pd.DataFrame(data, index=df.index), excluded

@@ -10,7 +10,7 @@ import pandas as pd
 
 from baba.cleaning.base import OperationOutcome, get_operation
 from baba.cleaning.plan import CleaningOperation, CleaningPlan
-from baba.exceptions import ApprovalRequiredError, BABAError
+from baba.exceptions import ApprovalRequiredError
 from baba.history.operations import FAILED, SUCCESS, CleaningHistory, OperationRecord
 
 
@@ -81,9 +81,12 @@ def execute_plan(
     """Execute the approved operations of ``plan`` in order.
 
     Each operation works on the output of the previous successful one. A
-    failing operation leaves the data exactly as it was before that operation
-    and is recorded with status ``failed``. Unapproved operations are skipped
-    and listed in :attr:`CleaningResult.skipped`.
+    failing operation (any :class:`Exception`) leaves the data exactly as it
+    was before that operation and is recorded with status ``failed``.
+    Unapproved operations are skipped and listed in
+    :attr:`CleaningResult.skipped`. The records are added to ``history`` only
+    once the whole plan has been processed, so the history never describes
+    changes that were not returned to the caller.
     """
     current = df
     records: list[OperationRecord] = []
@@ -109,7 +112,7 @@ def execute_plan(
         start = time.perf_counter()
         try:
             outcome = run_operation(current, op)
-        except (BABAError, KeyError, TypeError, ValueError) as exc:
+        except Exception as exc:  # any failure is recorded; the data is left unchanged
             record.status = FAILED
             record.error = f"{type(exc).__name__}: {exc}"
         else:
@@ -124,15 +127,19 @@ def execute_plan(
             record.warnings = list(outcome.warnings)
             if spec.verify is not None:
                 targets = list(op.columns) or list(outcome.modified_columns)
-                problems = spec.verify(current, targets, op.params)
+                try:
+                    problems = spec.verify(current, targets, op.params)
+                except Exception as exc:  # the change stands; only the check failed
+                    problems = [f"Post-condition check could not run: {type(exc).__name__}: {exc}"]
                 record.verified = not problems
                 record.warnings.extend(problems)
         record.duration_ms = (time.perf_counter() - start) * 1000
         records.append(record)
-        if history is not None:
-            history.add(record)
         if record.status == FAILED and stop_on_error:
             break
+    if history is not None:
+        for record in records:
+            history.add(record)
     return CleaningResult(
         data=current,
         records=records,

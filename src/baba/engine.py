@@ -276,6 +276,8 @@ class BABA:
                 self._history.records,
                 original_intact=self._state.original_intact(),
                 config=self.config,
+                original_types=self.column_types("original"),
+                cleaned_types=self.column_types("current"),
             ),
         )
 

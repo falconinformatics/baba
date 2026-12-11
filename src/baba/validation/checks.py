@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from baba.config import DEFAULT_CONFIG, BABAConfig
-from baba.eda.inference import MIXED, NUMERIC, infer_types
+from baba.eda.inference import MIXED, NUMERIC, ColumnTypeInfo, infer_types
 from baba.eda.outliers import detect_outliers
 from baba.eda.overview import duplicate_mask
 from baba.history.operations import SUCCESS, OperationRecord
@@ -58,11 +58,12 @@ class ValidationReport:
         }
 
 
-def _metrics(df: pd.DataFrame, config: BABAConfig) -> dict[str, float]:
+def _metrics(
+    df: pd.DataFrame, config: BABAConfig, types: dict[str, ColumnTypeInfo]
+) -> dict[str, float]:
     null = df.isna()
     cells = df.shape[0] * df.shape[1]
     missing = int(null.to_numpy().sum())
-    types = infer_types(df, config)
     outliers = detect_outliers(df, "iqr", config, types)
     return {
         "Rows": len(df),
@@ -84,11 +85,19 @@ def validate_cleaning(
     *,
     original_intact: bool = True,
     config: BABAConfig = DEFAULT_CONFIG,
+    original_types: dict[str, ColumnTypeInfo] | None = None,
+    cleaned_types: dict[str, ColumnTypeInfo] | None = None,
 ) -> ValidationReport:
-    """Compare ``original`` and ``cleaned`` and check the cleaning history explains every change."""
+    """Compare ``original`` and ``cleaned`` and check the cleaning history explains every change.
+
+    ``original_types``/``cleaned_types`` may pass already inferred column types
+    (the engine caches them) to avoid inferring them again.
+    """
     done = [r for r in records if r.status == SUCCESS]
-    before = _metrics(original, config)
-    after = _metrics(cleaned, config)
+    before_types = original_types if original_types is not None else infer_types(original, config)
+    after_types = cleaned_types if cleaned_types is not None else infer_types(cleaned, config)
+    before = _metrics(original, config, before_types)
+    after = _metrics(cleaned, config, after_types)
     rows = [
         {"metric": k, "before": before[k], "after": after[k], "change": after[k] - before[k]}
         for k in before
@@ -193,8 +202,6 @@ def validate_cleaning(
         )
     )
 
-    before_types = infer_types(original, config)
-    after_types = infer_types(cleaned, config)
     new_mixed = [
         c
         for c, info in after_types.items()

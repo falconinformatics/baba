@@ -14,6 +14,7 @@ import pandas as pd
 
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.inference import NUMERIC, ColumnTypeInfo, infer_types
+from baba.eda.statistics import arithmetic_overflows
 
 OutlierMethod = Literal["iqr", "zscore"]
 INTERPRETATION_NOTE = (
@@ -99,18 +100,27 @@ def outlier_bounds(
         return f"fewer than {config.min_obs_outliers} finite values"
     if finite.nunique() < 3:
         return "fewer than 3 distinct values (discrete/binary data)"
-    if method == "iqr":
-        q1, q3 = np.percentile(finite, [25, 75])
-        iqr = q3 - q1
-        if iqr == 0:
-            return "interquartile range is zero (most values identical)"
-        return float(q1 - config.iqr_multiplier * iqr), float(q3 + config.iqr_multiplier * iqr)
-    mean = float(finite.mean())
-    std = float(finite.std(ddof=1))
-    if std == 0:
-        return "standard deviation is zero"
-    k = config.zscore_threshold
-    return mean - k * std, mean + k * std
+    too_large = "values are too large in magnitude for 64-bit arithmetic"
+    if arithmetic_overflows(finite.to_numpy(dtype=float)):
+        return too_large
+    with np.errstate(over="ignore", invalid="ignore"):
+        if method == "iqr":
+            q1, q3 = np.percentile(finite, [25, 75])
+            iqr = q3 - q1
+            if iqr == 0:
+                return "interquartile range is zero (most values identical)"
+            lower = float(q1 - config.iqr_multiplier * iqr)
+            upper = float(q3 + config.iqr_multiplier * iqr)
+        else:
+            mean = float(finite.mean())
+            std = float(finite.std(ddof=1))
+            if std == 0:
+                return "standard deviation is zero"
+            k = config.zscore_threshold
+            lower, upper = mean - k * std, mean + k * std
+    if not (np.isfinite(lower) and np.isfinite(upper)):
+        return too_large
+    return lower, upper
 
 
 def detect_column_outliers(

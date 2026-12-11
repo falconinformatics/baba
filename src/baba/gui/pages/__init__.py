@@ -1,5 +1,6 @@
 """GUI pages, in navigation order."""
 
+from baba.gui.pages.about import AboutPage
 from baba.gui.pages.cleaning import CleaningPage
 from baba.gui.pages.eda import EDAPage
 from baba.gui.pages.explorer import ExplorerPage
@@ -18,10 +19,12 @@ PAGE_CLASSES = (
     CleaningPage,
     ValidationPage,
     ExportPage,
+    AboutPage,
 )
 
 __all__ = [
     "PAGE_CLASSES",
+    "AboutPage",
     "CleaningPage",
     "EDAPage",
     "ExplorerPage",

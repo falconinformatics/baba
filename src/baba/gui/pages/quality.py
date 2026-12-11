@@ -10,7 +10,6 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
-    QLabel,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -20,19 +19,22 @@ from PySide6.QtWidgets import (
 
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
+from baba.gui.widgets import set_tone, status_label
 from baba.quality.checks import QualityReport
+from baba.theme import SEVERITY_COLORS, TOKENS
 
-SEVERITY_COLORS = {"high": "#c2364a", "medium": "#c9731f", "low": "#1f7fb8", "info": "#6b8597"}
-HEADERS = ["ID", "Severity", "Issue", "Columns", "Affected", "Proposed action", "Automation"]
+HEADERS = ["Severity", "Issue", "Columns", "Affected", "Recommended correction", "Approval"]
+SEVERITY_COLUMN = 0
 
 
 class QualityPage(Page):
     title = "Data quality"
+    nav_title = "Quality"
     subtitle = "Issues found in the data, ranked by severity, with the recommended fix."
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)
-        self.summary = QLabel()
+        self.summary = status_label()
         self.layout_.addWidget(self.summary)
         splitter = QSplitter(Qt.Orientation.Vertical)
         self.table = QTableWidget(0, len(HEADERS))
@@ -42,6 +44,8 @@ class QualityPage(Page):
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setAlternatingRowColors(True)
         self.table.itemSelectionChanged.connect(self._show_detail)
         self.detail = QTextEdit()
         self.detail.setReadOnly(True)
@@ -58,34 +62,38 @@ class QualityPage(Page):
         self.report = report
         counts = report.severity_counts()
         self.summary.setText(
-            f"{len(report)} finding(s): " + ", ".join(f"{n} {s}" for s, n in counts.items())
+            f"{len(report)} finding(s): " + ", ".join(f"{n} {s}" for s, n in counts.items() if n)
             if len(report)
             else "No data quality issues detected."
         )
+        serious = bool(counts.get("high") or counts.get("medium"))
+        set_tone(self.summary, "warning" if serious else "success" if not len(report) else None)
         self.table.setRowCount(len(report))
         for row, issue in enumerate(report.issues):
-            automation = (
-                "Safe (automatic)"
-                if issue.safe_to_automate
-                else "Needs approval"
-                if issue.operation
-                else "Review only"
-            )
             values = [
-                issue.issue_id,
-                issue.severity,
+                issue.severity.capitalize(),
                 issue.title,
-                ", ".join(issue.columns),
-                str(issue.affected_count),
-                issue.operation or "-",
-                automation,
+                ", ".join(issue.columns) or "whole dataset",
+                f"{issue.affected_count:,}",
+                issue.recommendation,
+                _approval_text(issue.safe_to_automate, issue.operation),
             ]
             for col, value in enumerate(values):
                 item = QTableWidgetItem(value)
-                if col == 1:
-                    item.setForeground(QColor(SEVERITY_COLORS.get(issue.severity, "#000")))
+                item.setToolTip(issue.description if col == 1 else value)
+                if col == SEVERITY_COLUMN:
+                    item.setForeground(QColor(SEVERITY_COLORS.get(issue.severity, TOKENS["text"])))
+                    font = item.font()
+                    font.setBold(issue.severity in ("high", "medium"))
+                    item.setFont(font)
+                if col == 3:
+                    item.setTextAlignment(
+                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                    )
                 self.table.setItem(row, col, item)
         self.table.resizeColumnsToContents()
+        for col in range(self.table.columnCount()):
+            self.table.setColumnWidth(col, min(self.table.columnWidth(col), 420))
         if len(report):
             self.table.selectRow(0)
         else:
@@ -99,20 +107,23 @@ class QualityPage(Page):
             return
         issue = self.report.issues[rows[0].row()]
         e = html.escape
+        color = SEVERITY_COLORS.get(issue.severity, TOKENS["text"])
+        muted = TOKENS["text_secondary"]
         self.detail.setHtml(
-            f"<h3>{e(issue.title)}</h3>"
-            f"<p><b>Severity:</b> {issue.severity} &nbsp; <b>Affected:</b> "
-            f"{issue.affected_count}</p>"
-            f"<p><b>Columns:</b> {e(', '.join(issue.columns)) or 'whole dataset'}</p>"
+            f'<h3 style="margin-bottom:2px">{e(issue.title)}</h3>'
+            f'<p style="color:{muted};margin-top:0">'
+            f'<span style="color:{color};font-weight:600">{e(issue.severity.capitalize())}'
+            f"</span> &nbsp;·&nbsp; {issue.affected_count:,} affected &nbsp;·&nbsp; "
+            f"Columns: {e(', '.join(issue.columns)) or 'whole dataset'} &nbsp;·&nbsp; "
+            f"ID {e(issue.issue_id)}</p>"
             f"<p>{e(issue.description)}</p>"
-            f"<p><b>Recommendation:</b> {e(issue.recommendation)}</p>"
-            f"<p><b>Proposed action:</b> {e(issue.operation or 'none (review only)')}"
-            + (
-                " — safe to automate"
-                if issue.safe_to_automate
-                else " — requires your approval"
-                if issue.operation
-                else ""
-            )
-            + "</p>"
+            f"<p><b>Recommended correction:</b> {e(issue.recommendation)}</p>"
+            f"<p><b>Proposed operation:</b> {e(issue.operation or 'none (review only)')}"
+            f" &nbsp;·&nbsp; {e(_approval_text(issue.safe_to_automate, issue.operation))}</p>"
         )
+
+
+def _approval_text(safe: bool, operation: str | None) -> str:
+    if operation is None:
+        return "Review only"
+    return "Safe, runs automatically" if safe else "Requires your approval"

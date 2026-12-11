@@ -1,1 +1,1 @@
-"""Brand assets (SVG logo and icon) shared by the GUI and the HTML report."""
+"""Official BABA logo and icon (SVG and PNG), shared by the GUI and the HTML report."""

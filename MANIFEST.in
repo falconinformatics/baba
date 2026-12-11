@@ -3,4 +3,6 @@ include CHANGELOG.md
 graft tests
 graft examples
 graft docs
+# Brand exports used by the README and checked by tests (source artwork stays in the repo).
+graft branding/exported
 global-exclude __pycache__ *.py[cod] .DS_Store

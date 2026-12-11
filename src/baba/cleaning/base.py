@@ -178,11 +178,18 @@ def transform_strings(series: pd.Series, func: Callable[[str], Any]) -> pd.Serie
     """Apply ``func`` to the string values only, preserving other values and dtype."""
     if isinstance(series.dtype, pd.CategoricalDtype):
         return transform_strings(series.astype(object), func).astype("category")
-    mask = series.map(lambda v: isinstance(v, str)).astype(bool)
+    if is_string_dtype_series(series):
+        mask = series.notna().to_numpy(dtype=bool)  # every present value is a str
+    else:
+        mask = series.map(lambda v: isinstance(v, str)).to_numpy(dtype=bool)
     if not mask.any():
         return series.copy()
     result = series.astype(object).copy()
-    result[mask] = [func(v) for v in series[mask]]
+    # ``func`` is a pure string function: apply it once per distinct value.
+    codes, uniques = pd.factorize(series[mask].astype(object))
+    mapped = np.empty(len(uniques), dtype=object)
+    mapped[:] = [func(v) for v in uniques]
+    result[mask] = mapped[codes]
     if is_string_dtype_series(series):
         return result.astype(series.dtype)
     return result

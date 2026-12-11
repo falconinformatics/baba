@@ -6,11 +6,11 @@ from typing import Any
 
 import pandas as pd
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel, QListWidget, QPushButton, QTabWidget, QWidget
+from PySide6.QtWidgets import QListWidget, QPushButton, QTabWidget, QWidget
 
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
-from baba.gui.widgets import make_table_view, set_frame
+from baba.gui.widgets import make_table_view, set_frame, set_tone, status_label
 from baba.validation.checks import ValidationReport
 
 
@@ -24,8 +24,7 @@ class ValidationPage(Page):
         self.run_button.setObjectName("primary")
         self.run_button.clicked.connect(self.refresh)
         self.layout_.addWidget(self.run_button, alignment=Qt.AlignmentFlag.AlignLeft)
-        self.status = QLabel("Validation compares the original data with the cleaned data.")
-        self.status.setObjectName("statusText")
+        self.status = status_label("Validation compares the original data with the cleaned data.")
         self.layout_.addWidget(self.status)
         self.tabs = QTabWidget()
         self.comparison = make_table_view()
@@ -55,15 +54,18 @@ class ValidationPage(Page):
         failed = report.failed_checks()
         if self.state.engine is not None and not len(self.state.engine.history):
             self.status.setText("No cleaning has been applied yet; the datasets are identical.")
+            set_tone(self.status, None)
         elif report.passed:
             self.status.setText(
                 "Validation passed" + (f" with {len(failed)} warning(s)." if failed else ".")
             )
+            set_tone(self.status, "warning" if failed else "success")
         else:
             self.status.setText(
                 "Validation FAILED: "
                 + "; ".join(c.message for c in failed if c.severity == "error")
             )
+            set_tone(self.status, "error")
         set_frame(self.comparison, report.comparison)
         set_frame(self.checks, report.checks_frame())
         set_frame(

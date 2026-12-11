@@ -1,4 +1,4 @@
-"""Home page: dataset import (browse or drag and drop)."""
+"""Home page: dataset import (browse, Ctrl+O, or drop a file anywhere on the page)."""
 
 from __future__ import annotations
 
@@ -6,18 +6,16 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QDragEnterEvent, QDropEvent
+from PySide6.QtGui import QDragEnterEvent, QDropEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QFormLayout,
-    QFrame,
     QHBoxLayout,
     QInputDialog,
     QLabel,
     QPushButton,
     QTextEdit,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -26,6 +24,7 @@ from baba.engine import BABA
 from baba.exceptions import BABAError
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
+from baba.gui.widgets import set_tone, status_label
 from baba.io.reader import EXCEL_EXTENSIONS, SUPPORTED_EXTENSIONS, list_sheets
 
 ENCODINGS = ["Auto-detect", "utf-8", "utf-8-sig", "cp1252", "latin-1", "utf-16"]
@@ -41,18 +40,63 @@ FILE_FILTER = (
 )
 
 
-class DropArea(QFrame):
-    def __init__(self, on_drop: Any, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("dropArea")
+class HomePage(Page):
+    title = "Import dataset"
+    nav_title = "Import"
+    subtitle = "Open a CSV or Excel file. Everything runs locally; no data leaves this computer."
+    requires_data = False
+
+    def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
+        super().__init__(state, parent)
         self.setAcceptDrops(True)
-        self._on_drop = on_drop
-        layout = QVBoxLayout(self)
-        label = QLabel("Drop a CSV or Excel file here\n\nor click Browse… below")
-        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        label.setObjectName("dropLabel")
-        layout.addWidget(label)
-        self.setMinimumHeight(190)
+        self.browse_button = QPushButton("Open a file…")
+        self.browse_button.setObjectName("primary")
+        self.browse_button.setToolTip("Choose a CSV or Excel file (Ctrl+O)")
+        self.browse_button.clicked.connect(self.browse)
+        open_hint = QLabel(
+            "CSV, TSV, TXT, XLSX or XLSM  ·  or drag a file onto this page  ·  "
+            "read locally, never modified"
+        )
+        open_hint.setObjectName("hint")
+        open_row = QHBoxLayout()
+        open_row.addWidget(self.browse_button)
+        open_row.addSpacing(12)
+        open_row.addWidget(open_hint, 1)
+        self.layout_.addLayout(open_row)
+        open_shortcut = QShortcut(QKeySequence(QKeySequence.StandardKey.Open), self)
+        open_shortcut.activated.connect(self.browse)
+
+        options = QFormLayout()
+        options.setHorizontalSpacing(14)
+        self.encoding = QComboBox()
+        self.encoding.addItems(ENCODINGS)
+        self.encoding.setToolTip(
+            "Text encoding of CSV/TXT files. Auto-detect reads the byte-order mark, "
+            "then tries UTF-8 and Windows-1252."
+        )
+        self.delimiter = QComboBox()
+        self.delimiter.addItems(list(DELIMITERS))
+        self.delimiter.setToolTip("Field separator of CSV/TXT files.")
+        options.addRow("CSV encoding", self.encoding)
+        options.addRow("CSV delimiter", self.delimiter)
+        hint = QLabel(
+            "Excel workbooks with several worksheets ask which sheet to load. "
+            "Import notes (renamed headers, encoding fallbacks) are listed below after loading."
+        )
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        row = QHBoxLayout()
+        row.addLayout(options)
+        row.addSpacing(24)
+        row.addWidget(hint, 1, Qt.AlignmentFlag.AlignBottom)
+        self.layout_.addLayout(row)
+
+        self.status = status_label("No dataset loaded.")
+        self.layout_.addWidget(self.status)
+        self.info = QTextEdit()
+        self.info.setReadOnly(True)
+        self.info.setPlaceholderText("File details and import notes appear here after loading.")
+        self.layout_.addWidget(self.info, 1)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         urls = event.mimeData().urls()
@@ -64,42 +108,8 @@ class DropArea(QFrame):
     def dropEvent(self, event: QDropEvent) -> None:
         urls = event.mimeData().urls()
         if urls:
-            self._on_drop(urls[0].toLocalFile())
+            self.open_path(urls[0].toLocalFile())
             event.acceptProposedAction()
-
-
-class HomePage(Page):
-    title = "Import dataset"
-    subtitle = "Open a CSV or Excel file. Everything runs locally; no data leaves this computer."
-    requires_data = False
-
-    def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
-        super().__init__(state, parent)
-        self.drop_area = DropArea(self.open_path)
-        self.layout_.addWidget(self.drop_area)
-
-        options = QFormLayout()
-        self.encoding = QComboBox()
-        self.encoding.addItems(ENCODINGS)
-        self.delimiter = QComboBox()
-        self.delimiter.addItems(list(DELIMITERS))
-        options.addRow("CSV encoding", self.encoding)
-        options.addRow("CSV delimiter", self.delimiter)
-        row = QHBoxLayout()
-        self.browse_button = QPushButton("Browse…")
-        self.browse_button.setObjectName("primary")
-        self.browse_button.clicked.connect(self.browse)
-        row.addLayout(options)
-        row.addStretch(1)
-        row.addWidget(self.browse_button, alignment=Qt.AlignmentFlag.AlignBottom)
-        self.layout_.addLayout(row)
-
-        self.status = QLabel("No dataset loaded.")
-        self.status.setObjectName("statusText")
-        self.layout_.addWidget(self.status)
-        self.info = QTextEdit()
-        self.info.setReadOnly(True)
-        self.layout_.addWidget(self.info, 1)
 
     def browse(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Open dataset", "", FILE_FILTER)
@@ -148,6 +158,7 @@ class HomePage(Page):
         if options is None:
             return
         self.status.setText(f"Loading {Path(path).name}…")
+        set_tone(self.status, None)
         self.state.run(
             f"Loading {Path(path).name}",
             lambda: BABA(path, **options),
@@ -160,6 +171,7 @@ class HomePage(Page):
         info = engine.source_info
         rows, cols = engine.shape
         self.status.setText(f"Loaded {Path(info.path or '').name}: {rows:,} rows × {cols} columns")
+        set_tone(self.status, "warning" if info.warnings else "success")
         lines = [
             f"File: {info.path}",
             f"Format: {info.source_type.upper()}",
@@ -180,5 +192,6 @@ class HomePage(Page):
         self.state.message.emit(f"Loaded {rows:,} rows × {cols} columns")
 
     def _failed(self, message: str) -> None:
-        self.status.setText("Loading failed.")
+        self.status.setText("Loading failed. " + message)
+        set_tone(self.status, "error")
         self.state.error.emit(message)

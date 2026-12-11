@@ -33,7 +33,7 @@ from baba.cleaning.engine import CleaningResult
 from baba.exceptions import CleaningError
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
-from baba.gui.widgets import make_table_view, section_label, set_frame
+from baba.gui.widgets import make_table_view, section_label, set_frame, set_tone, status_label
 
 MISSING_ALTERNATIVES = [
     "impute_median",
@@ -157,6 +157,7 @@ class AddOperationDialog(QDialog):
 
 class CleaningPage(Page):
     title = "Data cleaning"
+    nav_title = "Cleaning"
     subtitle = (
         "Review recommended fixes. Safe steps are pre-selected; "
         "everything else waits for your approval."
@@ -170,6 +171,8 @@ class CleaningPage(Page):
         self.add_button = QPushButton("Add operation…")
         self.add_button.clicked.connect(self.add_operation)
         self.reset_button = QPushButton("Reset to original data")
+        self.reset_button.setObjectName("danger")
+        self.reset_button.setToolTip("Discard all cleaning and the cleaning history")
         self.reset_button.clicked.connect(self.reset_data)
         top.addWidget(self.generate_button)
         top.addWidget(self.add_button)
@@ -179,20 +182,26 @@ class CleaningPage(Page):
 
         splitter = QSplitter(Qt.Orientation.Vertical)
         safe_box = QWidget()
+        safe_box.setObjectName("panel")
+        safe_box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         safe_layout = QVBoxLayout(safe_box)
-        safe_layout.setContentsMargins(0, 0, 0, 0)
+        safe_layout.setContentsMargins(12, 8, 12, 10)
         safe_layout.addWidget(section_label("Safe automatic operations"))
-        safe_layout.addWidget(
-            QLabel("These do not change the meaning of any value. Uncheck any you want to skip.")
-        )
+        self.safe_hint = QLabel()
+        safe_layout.addWidget(self.safe_hint)
         self.safe_table = _make_table(SAFE_HEADERS)
         safe_layout.addWidget(self.safe_table)
         splitter.addWidget(safe_box)
 
         approval_box = QWidget()
+        approval_box.setObjectName("panel")
+        approval_box.setProperty("tone", "warning")
+        approval_box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         approval_layout = QVBoxLayout(approval_box)
-        approval_layout.setContentsMargins(0, 0, 0, 0)
-        approval_layout.addWidget(section_label("Operations that need your approval"))
+        approval_layout.setContentsMargins(12, 8, 12, 10)
+        approval_title = section_label("Operations that need your approval")
+        approval_title.setProperty("tone", "warning")
+        approval_layout.addWidget(approval_title)
         approval_layout.addWidget(
             QLabel(
                 "Review each proposal, choose a method, edit parameters if needed and tick "
@@ -220,7 +229,7 @@ class CleaningPage(Page):
         run_row.addWidget(self.run_safe_button)
         run_row.addWidget(self.run_all_button)
         results_layout.addLayout(run_row)
-        self.result_label = QLabel()
+        self.result_label = status_label("No cleaning has run in this session.")
         results_layout.addWidget(self.result_label)
         self.results: QTableView = make_table_view()
         results_layout.addWidget(self.results)
@@ -247,6 +256,12 @@ class CleaningPage(Page):
 
     def _fill_tables(self) -> None:
         safe = self.plan.safe_operations
+        self.safe_hint.setText(
+            "These do not change the meaning of any value. Uncheck any you want to skip."
+            if safe
+            else "No safe operations are pending: the data has no whitespace, blank, empty or "
+            "duplicate problems left to fix automatically."
+        )
         self.safe_table.setRowCount(len(safe))
         for row, op in enumerate(safe):
             self.safe_table.setItem(row, 0, _check_item(bool(op.approved)))
@@ -381,6 +396,7 @@ class CleaningPage(Page):
             f"{summary['rows_before']:,} → {summary['rows_after']:,}; columns "
             f"{summary['columns_before']} → {summary['columns_after']}."
         )
+        set_tone(self.result_label, "error" if outcome.failed else "success")
         set_frame(self.results, outcome.to_frame())
         self.set_plan(new_plan)
         self._seen_version = (id(self.state.engine), self.engine.version)
@@ -404,6 +420,7 @@ class CleaningPage(Page):
         if answer == QMessageBox.StandardButton.Yes:
             self.engine.reset()
             self.state.notify_data_changed()
-            self.result_label.clear()
+            self.result_label.setText("Data reset to the original; cleaning history cleared.")
+            set_tone(self.result_label, None)
             set_frame(self.results, self.engine.history.to_frame())
             self.refresh()

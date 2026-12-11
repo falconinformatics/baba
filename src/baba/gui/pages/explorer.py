@@ -30,7 +30,10 @@ ALL_COLUMNS = "All columns"
 
 class ExplorerPage(Page):
     title = "Data explorer"
-    subtitle = "Browse, search and filter the working data."
+    nav_title = "Explorer"
+    subtitle = (
+        "Browse, search and filter the working data, one page at a time. Missing values are shaded."
+    )
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)
@@ -134,7 +137,12 @@ class ExplorerPage(Page):
         number = min(max(number, 0), self.page_count - 1)
         self.page_number = number
         size = self.page_size.value()
-        set_frame(self.table, page(self.view_frame, number, size), show_index=True)
+        set_frame(
+            self.table,
+            page(self.view_frame, number, size),
+            show_index=True,
+            highlight_missing=True,
+        )
         self._apply_hidden()
         total = len(self.view_frame)
         start = number * size + 1 if total else 0

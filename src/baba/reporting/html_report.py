@@ -8,13 +8,14 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
-from baba._brand import TAGLINE, asset_text
+from baba._brand import LOGO_SVG, SUBLINE, TAGLINE, asset_text
 from baba._version import __version__
 from baba.eda import visualization as viz
 from baba.eda.correlation import CAUSATION_NOTE
 from baba.eda.inference import CATEGORICAL, NUMERIC
 from baba.eda.outliers import INTERPRETATION_NOTE
 from baba.eda.overview import format_bytes
+from baba.theme import FONT_STACK, NAVY, SEVERITY_COLORS, TOKENS
 
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
@@ -23,52 +24,79 @@ if TYPE_CHECKING:
 
 
 def _logo_svg() -> str:
-    """The white BABA logo, inlined so the report stays a single self-contained file."""
-    svg = asset_text("baba-logo-white.svg").strip()
+    """The official BABA logo (original artwork and colour), inlined so the report
+    stays a single self-contained file with no external requests."""
+    svg = asset_text(LOGO_SVG).strip()
     # Inline SVG in HTML needs no namespace; dropping it keeps the report URL-free.
     svg = svg.replace(' xmlns="http://www.w3.org/2000/svg"', "", 1)
-    return svg.replace("<svg ", '<svg role="img" aria-label="BABA" ', 1)
+    return svg.replace("<svg ", '<svg role="img" aria-label="BABA logo" ', 1)
 
 
-CSS = """
-*{box-sizing:border-box}
-body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;margin:0;
-color:#1f2933;background:#f3f8fb;line-height:1.45}
-header{background:#0082fb;color:#fff;padding:22px 40px;display:flex;align-items:center;gap:28px}
-header .logo svg{height:46px;width:auto;display:block}
-header .tagline{font-size:12px;letter-spacing:.4px;opacity:.9;margin-top:6px;white-space:nowrap}
-header h1{margin:0 0 4px;font-size:22px}
-header p{margin:0;opacity:.88;font-size:13px}
-nav{background:#fff;border-bottom:1px solid #dcebf3;padding:8px 40px;font-size:13px;
-position:sticky;top:0;z-index:2}
-nav a{margin-right:14px;color:#0069cc;text-decoration:none;white-space:nowrap}
-main{padding:24px 40px;max-width:1400px}
-section{background:#fff;border:1px solid #dcebf3;border-radius:12px;padding:18px 22px;
-margin-bottom:20px}
-h2{margin-top:0;font-size:19px;color:#0f3550}
-h3{font-size:15px;margin:18px 0 8px;color:#243b53}
-.cards{display:flex;flex-wrap:wrap;gap:12px}
-.card{flex:1 1 150px;border:1px solid #dcebf3;border-top:3px solid #0082fb;
-border-radius:10px;padding:10px 14px;
-background:#fff}
-.card .v{font-size:20px;font-weight:600}.card .k{font-size:12px;color:#52606d}
-table{border-collapse:collapse;width:100%;font-size:12.5px;margin:6px 0 10px}
-th,td{border:1px solid #e2eef5;padding:5px 7px;text-align:left;vertical-align:top}
-th{background:#eaf5fa;color:#24506b;position:sticky;top:34px}
-tr:nth-child(even) td{background:#f7fbfd}
-.scroll{overflow-x:auto;max-height:600px;overflow-y:auto}
-.note{font-size:12.5px;color:#52606d;margin:6px 0}
-.sev-high{color:#c2364a;font-weight:600}.sev-medium{color:#c9731f;font-weight:600}
-.sev-low{color:#1f7fb8}.sev-info{color:#52606d}
-.pass{color:#027a48;font-weight:600}.fail{color:#c2364a;font-weight:600}
-.warn{color:#b54708;font-weight:600}
-.charts{display:flex;flex-wrap:wrap;gap:12px}
-.charts img{max-width:100%;border:1px solid #e4e7eb;border-radius:4px;background:#fff}
-.chart{flex:1 1 420px;max-width:640px}
-.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:10px;
-background:#dff1f9;color:#0f3550;margin:1px}
-footer{padding:16px 40px;font-size:12px;color:#7b8794}
+def _css() -> str:
+    """Report stylesheet built from the BABA design tokens (same colours as the GUI)."""
+    t = TOKENS
+    sev = SEVERITY_COLORS
+    return f"""
+*{{box-sizing:border-box}}
+body{{font-family:{FONT_STACK};margin:0;color:{t["text"]};background:{t["bg_app"]};
+line-height:1.45}}
+.topbar{{height:4px;background:{NAVY}}}
+header{{background:{t["bg_surface"]};border-bottom:1px solid {t["border"]};padding:20px 40px;
+display:flex;align-items:center;gap:36px;flex-wrap:wrap}}
+header .brand{{display:flex;flex-direction:column;gap:4px;padding-right:36px;
+border-right:1px solid {t["border"]}}}
+header .logo svg{{height:52px;width:auto;display:block}}
+header .tagline{{font-size:12.5px;font-weight:600;color:{t["text"]};white-space:nowrap}}
+header .subline{{font-size:11.5px;color:{t["text_secondary"]};white-space:nowrap}}
+header h1{{margin:0 0 4px;font-size:22px;color:{t["text"]}}}
+header p{{margin:0;color:{t["text_secondary"]};font-size:13px}}
+nav{{background:{NAVY};padding:9px 40px;font-size:13px;position:sticky;top:0;z-index:2}}
+nav a{{margin-right:16px;color:{t["sidebar_text"]};text-decoration:none;white-space:nowrap}}
+nav a:hover{{color:{t["bg_surface"]};text-decoration:underline}}
+main{{padding:24px 40px;max-width:1400px}}
+section{{background:{t["bg_surface"]};border:1px solid {t["border"]};border-radius:8px;
+padding:18px 22px;margin-bottom:20px}}
+h2{{margin-top:0;font-size:19px;color:{t["text"]};padding-bottom:8px;
+border-bottom:2px solid {t["selected"]}}}
+h3{{font-size:15px;margin:18px 0 8px;color:{t["text"]}}}
+a{{color:{t["link"]}}}
+.cards{{display:flex;flex-wrap:wrap;gap:12px}}
+.card{{flex:1 1 150px;border:1px solid {t["border"]};border-top:3px solid {t["primary"]};
+border-radius:8px;padding:10px 14px;background:{t["bg_surface"]}}}
+.card .v{{font-size:20px;font-weight:600;color:{t["text"]}}}
+.card .k{{font-size:12px;color:{t["text_secondary"]}}}
+table{{border-collapse:collapse;width:100%;font-size:12.5px;margin:6px 0 10px}}
+th,td{{border:1px solid {t["border"]};padding:5px 7px;text-align:left;vertical-align:top}}
+th{{background:{t["bg_header"]};color:{t["text"]};position:sticky;top:0;z-index:1}}
+tr:nth-child(even) td{{background:{t["bg_subtle"]}}}
+.scroll{{overflow-x:auto;max-height:600px;overflow-y:auto}}
+.note{{font-size:12.5px;color:{t["text_secondary"]};margin:6px 0}}
+.sev-high{{color:{sev["high"]};font-weight:600}}
+.sev-medium{{color:{sev["medium"]};font-weight:600}}
+.sev-low{{color:{sev["low"]}}}.sev-info{{color:{sev["info"]}}}
+.pass{{color:{t["success"]};font-weight:600}}.fail{{color:{t["error"]};font-weight:600}}
+.warn{{color:{t["warning_text"]};font-weight:600}}
+.charts{{display:flex;flex-wrap:wrap;gap:12px}}
+.charts img{{max-width:100%;border:1px solid {t["border"]};border-radius:6px;
+background:{t["bg_surface"]}}}
+.chart{{flex:1 1 420px;max-width:640px}}
+.tag{{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;
+background:{t["selected_soft"]};color:{t["text"]};margin:1px}}
+footer{{padding:16px 40px;font-size:12px;color:{t["text_secondary"]};
+border-top:1px solid {t["border"]}}}
+@media print{{
+body{{background:{t["bg_surface"]};font-size:11px}}
+nav{{display:none}}
+header{{padding:10px 0}}
+main{{padding:0;max-width:none}}
+section{{border:none;padding:0;margin-bottom:14px;break-inside:avoid-page}}
+th{{position:static}}
+.scroll{{max-height:none;overflow:visible}}
+.chart{{break-inside:avoid}}
+a{{color:inherit;text-decoration:none}}
+}}
 """
+
 
 SECTIONS = [
     ("overview", "Dataset overview"),
@@ -636,12 +664,15 @@ def build_report(engine: BABA, *, title: str, include_charts: bool = True) -> st
     return (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{esc(title)}</title><style>{CSS}</style></head><body>"
-        f'<header><div><div class="logo">{_logo_svg()}</div>'
-        f'<div class="tagline">{esc(TAGLINE)}</div></div>'
+        f"<title>{esc(title)}</title><style>{_css()}</style></head><body>"
+        '<div class="topbar"></div>'
+        f'<header><div class="brand"><div class="logo">{_logo_svg()}</div>'
+        f'<div class="tagline">{esc(TAGLINE)}</div>'
+        f'<div class="subline">{esc(SUBLINE)}</div></div>'
         f"<div><h1>{esc(title)}</h1><p>Generated {generated} by BABA {__version__}. "
         f"{overview.rows:,} rows x {overview.columns} columns.</p></div></header>"
         f"<nav>{nav}</nav><main>{''.join(parts)}</main>"
-        "<footer>Generated locally by BABA. No data left this computer.</footer>"
+        f"<footer>{esc(TAGLINE)} Generated locally by BABA {__version__}; "
+        "no data left this computer. This report is self-contained and works offline.</footer>"
         "</body></html>"
     )

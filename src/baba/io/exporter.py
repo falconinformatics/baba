@@ -22,6 +22,17 @@ EXCEL_MAX_ROWS = 1_048_576
 EXCEL_MAX_COLUMNS = 16_384
 
 
+def _read_umask() -> int:
+    # os.umask can only be read by setting it; done once, at import, so no
+    # other thread can create a file while it is temporarily changed.
+    current = os.umask(0o022)
+    os.umask(current)
+    return current
+
+
+_UMASK = _read_umask()
+
+
 @dataclass
 class ExportResult:
     path: str
@@ -51,13 +62,31 @@ def resolve_output_path(
         raise ExportError(f"Output directory does not exist: {parent}")
     resolved = target.resolve()
     for item in protected or []:
-        if item and Path(item).resolve() == resolved:
+        if item and _same_file(Path(item), target, resolved):
             raise ExportError(
                 f"Refusing to overwrite the source dataset {target.name}. Choose another file name."
             )
     if target.exists() and not overwrite:
         raise ExportError(f"File already exists: {target}")
     return target
+
+
+def _same_file(source: Path, target: Path, resolved: Path) -> bool:
+    """Whether ``target`` is ``source`` (also through a link or a different spelling)."""
+    if source.resolve() == resolved:
+        return True
+    try:
+        return target.exists() and source.exists() and os.path.samefile(source, target)
+    except OSError:
+        return False
+
+
+def _file_mode(target: Path) -> int:
+    """Permissions for a new output: the existing file's, else the default for new files."""
+    try:
+        return target.stat().st_mode & 0o7777
+    except OSError:
+        return 0o666 & ~_UMASK
 
 
 def _atomic_write(target: Path, writer: Callable[[Path], object]) -> None:
@@ -70,6 +99,9 @@ def _atomic_write(target: Path, writer: Callable[[Path], object]) -> None:
     tmp = Path(tmp_name)
     try:
         writer(tmp)
+        # mkstemp creates the file readable by its owner only; give the output the
+        # permissions an ordinary new (or the replaced) file would have.
+        os.chmod(tmp, _file_mode(target))
         os.replace(tmp, target)
     except PermissionError as exc:
         raise ExportError(

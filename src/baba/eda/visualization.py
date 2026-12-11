@@ -21,35 +21,25 @@ import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
 
+from baba import theme
 from baba.config import DEFAULT_CONFIG, BABAConfig
-from baba.eda.statistics import finite_values, safe_value_counts
+from baba.eda.statistics import arithmetic_overflows, finite_values, safe_value_counts
 
-# Theme: a muted, cyan-led categorical palette, validated for colour-vision
-# deficiency (adjacent pairs) in this fixed order. Never cycle it by rank.
-CYAN = "#0e9fbf"
-AMBER = "#e3862f"
-INDIGO = "#5468d6"
-JADE = "#1a9e78"
-VIOLET = "#8b62cf"
-ROSE = "#d9668f"
-CATEGORICAL = (CYAN, AMBER, INDIGO, JADE, VIOLET, ROSE)
+# Theme: every colour comes from the BABA design tokens (baba.theme), so the
+# charts match the desktop GUI and the HTML report. Classic blue carries the
+# data; burnt orange is kept for outliers and warning thresholds.
+CATEGORICAL = theme.CHART_CATEGORICAL
 #: Each column type keeps one colour wherever it appears.
-TYPE_COLORS = {
-    "numeric": CYAN,
-    "categorical": INDIGO,
-    "boolean": JADE,
-    "datetime": VIOLET,
-    "mixed": AMBER,
-    "other": ROSE,
-    "empty": "#a9b6c2",
-}
-PRIMARY = CYAN  # single-series default
-PASTEL = "#d3eef4"  # light fill for box bodies
-ACCENT = ROSE  # attention (high missingness, outliers)
-MUTED = "#a9b6c2"
-INK = "#1d3b53"  # titles
-SUBTLE = "#5f7a8f"  # axis labels and ticks
-GRID = "#e4eef4"
+TYPE_COLORS = dict(theme.TYPE_COLORS)
+PRIMARY = theme.CHART["primary"]  # single-series default
+ACCENT = theme.CHART["accent"]  # attention (outliers, high missingness)
+FILL = theme.CHART["fill"]  # light fill for box bodies
+EDGE = theme.CHART["edge"]
+MUTED = theme.CHART["muted"]
+INK = theme.CHART["ink"]  # titles
+SUBTLE = theme.CHART["subtle"]  # axis labels and ticks
+GRID = theme.CHART["grid"]
+SPINE = theme.CHART["spine"]
 
 
 def _pick_font() -> str:
@@ -62,14 +52,27 @@ def _pick_font() -> str:
 
 
 FONT_FAMILY = _pick_font()
-#: Diverging map: teal-blue (negative) through neutral grey to rose (positive).
-DIVERGING = matplotlib.colors.LinearSegmentedColormap.from_list(
-    "baba_diverging", ["#0b6f8a", "#6cc0d4", "#eeeeee", "#e9a3bd", "#b4436f"]
-)
-#: Sequential cyan ramp for the missing-value matrix (darker = missing).
-NULLITY = matplotlib.colors.LinearSegmentedColormap.from_list(
-    "baba_nullity", ["#f5fafc", "#0b7f99"]
-)
+#: Diverging map: classic blue (negative) through neutral grey to burnt orange (positive).
+DIVERGING = matplotlib.colors.LinearSegmentedColormap.from_list("baba_diverging", theme.DIVERGING)
+#: Brand shade ramp (sky -> blue -> navy) for colouring bars and points by value.
+SHADES = matplotlib.colors.LinearSegmentedColormap.from_list("baba_shades", theme.CHART_SHADES)
+
+
+def shade_colors(values: object, low: float = 0.15) -> list[tuple[float, float, float, float]]:
+    """One brand shade per value: larger values get deeper blues.
+
+    ``low`` keeps the smallest value off the palest end so it stays visible on white.
+    """
+    arr = np.asarray(values, dtype=float)
+    if arr.size == 0:
+        return []
+    lo, hi = float(np.nanmin(arr)), float(np.nanmax(arr))
+    scaled = np.full(arr.shape, 1.0) if hi == lo else (arr - lo) / (hi - lo)
+    return [SHADES(low + (1 - low) * float(t)) for t in scaled]
+
+
+#: Sequential ramp for the missing-value matrix (darker navy = missing).
+NULLITY = matplotlib.colors.LinearSegmentedColormap.from_list("baba_nullity", theme.SEQUENTIAL)
 _FIGSIZE = (6.4, 3.8)
 _MPL_VERSION = tuple(int(p) for p in matplotlib.__version__.split(".")[:2] if p.isdigit())
 # ``orientation`` replaced ``vert`` in Matplotlib 3.10.
@@ -98,7 +101,7 @@ def apply_theme(fig: Figure, grid: Literal["x", "y", "both"] | None = "y") -> Fi
         is_image = bool(ax.images)
         for side, spine in ax.spines.items():
             spine.set_visible(is_image or side in ("left", "bottom"))
-            spine.set_color("#c9d8e3")
+            spine.set_color(SPINE)
         ax.tick_params(colors=SUBTLE, labelsize=8.5, length=3)
         ax.xaxis.label.set_color(SUBTLE)
         ax.yaxis.label.set_color(SUBTLE)
@@ -126,14 +129,19 @@ def histogram(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
     fig = _figure()
     if values.size == 0:
         return _message(fig, f"{name}: no finite values to plot")
+    if arithmetic_overflows(values):
+        return _message(fig, f"{name}: values are too large in magnitude to plot")
     ax = fig.add_subplot()
     if np.unique(values).size == 1:
-        ax.bar([str(values[0])], [values.size], color=CYAN)
+        ax.bar([str(values[0])], [values.size], color=PRIMARY)
         ax.set_title(f"{name} (constant column)")
     else:
         edges = np.histogram_bin_edges(values, bins="auto")
         bins = min(len(edges) - 1, config.histogram_max_bins)
-        ax.hist(values, bins=bins, color=CYAN, edgecolor="white", linewidth=0.8)
+        ax.hist(values, bins=bins, edgecolor="white", linewidth=0.8)
+        bars = [p for p in ax.patches if isinstance(p, matplotlib.patches.Rectangle)]
+        for bar, color in zip(bars, shade_colors([b.get_height() for b in bars]), strict=True):
+            bar.set_facecolor(color)
         ax.set_title(f"Distribution of {name}")
     ax.set_xlabel(name)
     ax.set_ylabel("Count")
@@ -158,6 +166,8 @@ def boxplot(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
     fig = _figure((6.4, 2.6))
     if values.size == 0:
         return _message(fig, f"{name}: no finite values to plot")
+    if arithmetic_overflows(values):
+        return _message(fig, f"{name}: values are too large in magnitude to plot")
     ax = fig.add_subplot()
     q1, med, q3 = np.percentile(values, [25, 50, 75])
     iqr = q3 - q1
@@ -182,14 +192,14 @@ def boxplot(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
         **_HORIZONTAL,  # type: ignore[arg-type]
         showfliers=True,
         patch_artist=True,
-        boxprops={"facecolor": "#cdebe2", "edgecolor": JADE},
-        whiskerprops={"color": JADE},
-        capprops={"color": JADE},
+        boxprops={"facecolor": FILL, "edgecolor": EDGE},
+        whiskerprops={"color": EDGE},
+        capprops={"color": EDGE},
         medianprops={"color": INK, "linewidth": 2},
         flierprops={
             "marker": "o",
             "markersize": 4,
-            "markerfacecolor": ROSE,
+            "markerfacecolor": ACCENT,
             "markeredgecolor": "white",
             "alpha": 0.8,
         },
@@ -210,7 +220,8 @@ def bar_chart(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
     top = counts.head(config.top_categories)
     labels = [_truncate(str(v)) for v in top.index][::-1]
     ax = fig.add_subplot()
-    ax.barh(labels, top.to_numpy()[::-1], color=INDIGO, height=0.7)
+    heights = top.to_numpy()[::-1]
+    ax.barh(labels, heights, color=shade_colors(heights), height=0.7)
     title = f"Most frequent values of {name}"
     if len(counts) > len(top):
         title += f" (top {len(top)} of {len(counts)})"
@@ -272,7 +283,16 @@ def scatter_plot(df: pd.DataFrame, x: str, y: str, config: BABAConfig = DEFAULT_
     if sampled:
         pair = pair.sample(config.scatter_sample_size, random_state=config.random_seed)
     ax = fig.add_subplot()
-    ax.scatter(pair["x"], pair["y"], s=12, alpha=0.6, color=VIOLET, edgecolors="none")
+    ax.scatter(
+        pair["x"],
+        pair["y"],
+        s=14,
+        alpha=0.7,
+        c=pair["y"],
+        cmap=SHADES,
+        edgecolors="white",
+        linewidths=0.3,
+    )
     ax.set_xlabel(x)
     ax.set_ylabel(y)
     title = f"{y} vs {x}"
@@ -292,11 +312,13 @@ def missing_values_chart(df: pd.DataFrame, config: BABAConfig = DEFAULT_CONFIG) 
     limited = pct.head(config.max_plot_columns)
     high, moderate = config.high_missing_threshold, config.moderate_missing_threshold
     levels = {
-        ROSE: f"High (≥ {high:g}%)",
-        AMBER: f"Moderate ({moderate:g}–{high:g}%)",
-        CYAN: f"Low (< {moderate:g}%)",
+        ACCENT: f"High (≥ {high:g}%)",
+        CATEGORICAL[3]: f"Moderate ({moderate:g}–{high:g}%)",
+        PRIMARY: f"Low (< {moderate:g}%)",
     }
-    colors = [ROSE if v >= high else AMBER if v >= moderate else CYAN for v in limited]
+    colors = [
+        ACCENT if v >= high else CATEGORICAL[3] if v >= moderate else PRIMARY for v in limited
+    ]
     ax = fig.add_subplot()
     ax.barh(
         [_truncate(str(c)) for c in limited.index][::-1],

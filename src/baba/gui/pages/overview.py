@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from matplotlib.figure import Figure
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QWidget
 
 from baba.eda import visualization as viz
 from baba.eda.overview import DatasetOverview, format_bytes
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
-from baba.gui.widgets import CardGrid, FigureWidget
+from baba.gui.widgets import CardGrid, FigureWidget, set_tone, status_label
 
 CARDS = [
     "Rows",
@@ -48,14 +48,14 @@ def type_distribution_figure(overview: DatasetOverview) -> Figure:
 
 class OverviewPage(Page):
     title = "Dataset overview"
+    nav_title = "Overview"
     subtitle = "Size, completeness and structure of the dataset at a glance."
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)
         self.cards = CardGrid(CARDS)
         self.layout_.addWidget(self.cards)
-        self.indicators = QLabel()
-        self.indicators.setWordWrap(True)
+        self.indicators = status_label()
         self.layout_.addWidget(self.indicators)
         charts = QHBoxLayout()
         self.types_chart = FigureWidget()
@@ -66,10 +66,15 @@ class OverviewPage(Page):
 
     def refresh(self) -> None:
         engine = self.engine
-        self.state.run("Computing overview", lambda: (engine.overview(), engine.data), self._show)
+        # Charts are built in the worker too, so the GUI thread never scans the data.
+        self.state.run(
+            "Computing overview",
+            lambda: (engine.overview(), engine.plot("missing")),
+            self._show,
+        )
 
     def _show(self, result: Any) -> None:
-        overview, data = result
+        overview, missing_figure = result
         o: DatasetOverview = overview
         self.cards.set_values(
             {
@@ -87,9 +92,13 @@ class OverviewPage(Page):
                 "Memory": format_bytes(o.memory_bytes),
             }
         )
+        self.cards.set_warning("Missing cells", o.missing_cells > 0)
+        self.cards.set_warning("Duplicate rows", o.duplicate_rows > 0)
+        self.cards.set_warning("Empty rows / columns", bool(o.empty_rows or o.empty_columns))
         notes = list(o.quality_indicators)
         if self.state.engine is not None and len(self.state.engine.history):
             notes.insert(0, "Showing the cleaned (working) dataset.")
-        self.indicators.setText("  •  ".join(notes))
+        self.indicators.setText("  •  ".join(notes) or "No structural issues detected.")
+        set_tone(self.indicators, "warning" if o.quality_indicators else "success")
         self.types_chart.set_figure(type_distribution_figure(o))
-        self.missing_chart.set_figure(viz.missing_values_chart(data))
+        self.missing_chart.set_figure(missing_figure)

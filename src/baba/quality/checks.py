@@ -477,9 +477,26 @@ def check_numeric_as_text(ctx: CheckContext) -> list[QualityIssue]:
             thousands = bool(texts.str.contains(",", regex=False).any())
             separators = {"thousands_separator": "," if thousands else None}
             style = ", some with thousands separators" if thousands else ""
-        leading_zero = int(texts.str.strip().str.match(r"^0\d").sum())
+        leading_zero = int(texts.str.strip().str.match(r"^[+-]?0\d").sum())
         if leading_zero:
             style += f"; {leading_zero} value(s) have leading zeros and may be codes"
+            # Converting would silently drop the zeros (e.g. ZIP codes, account
+            # numbers), so no conversion is proposed: a person must decide.
+            issues.append(
+                QualityIssue(
+                    check="numeric_as_text",
+                    title="Numbers stored as text",
+                    description=f"Column '{name}' holds numbers as text "
+                    f"({info.numeric_text_ratio:.0%} of values parse as numbers" + style + ").",
+                    columns=[name],
+                    affected_count=len(texts),
+                    severity=LOW,
+                    recommendation="Leading zeros suggest codes or identifiers, which should "
+                    "stay text. Convert to numbers only if the zeros carry no meaning "
+                    "(add a convert_type operation yourself).",
+                )
+            )
+            continue
         issues.append(
             QualityIssue(
                 check="numeric_as_text",
