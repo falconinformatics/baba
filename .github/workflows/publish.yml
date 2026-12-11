@@ -1,7 +1,18 @@
 # Publish BABA to PyPI with Trusted Publishing (OIDC). No API tokens are stored or used.
 #
-# Runs only when a version tag such as v0.6.1 is pushed. The tag must match
-# baba._version.__version__, or nothing is built or published.
+# Two ways to start it:
+#
+# 1. Normal releases: push a version tag such as v0.6.2. The tag must match
+#    baba._version.__version__, and the distributions are published with
+#    Sigstore (PEP 740) attestations.
+#
+# 2. Recovery of an existing release tag (manual "Run workflow" on main):
+#    only the tags listed under workflow_dispatch below can be chosen, each is
+#    pinned to its exact commit, and the run must be started from main.
+#    v0.6.1 is listed because its tag run could not publish: Sigstore's Rekor
+#    transparency log returned HTTP 500 errors (incident of 11 December 2026).
+#    This path publishes without attestations. Remove the v0.6.1 entry once it
+#    is published; releases from v0.6.2 onwards use path 1 with attestations.
 #
 # PyPI Trusted Publisher settings that must match this file:
 #   Owner: falconinformatics   Repository: baba   Workflow: publish.yml   Environment: pypi
@@ -12,12 +23,20 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag to publish (recovery only)"
+        required: true
+        type: choice
+        options:
+          - v0.6.1
 
 # Nothing by default; each job asks only for what it needs.
 permissions: {}
 
 concurrency:
-  group: publish-${{ github.ref }}
+  group: publish-pypi
   cancel-in-progress: false
 
 jobs:
@@ -26,11 +45,61 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      attestations: ${{ steps.release.outputs.attestations }}
     steps:
+      - name: Decide which source to release
+        id: release
+        env:
+          EVENT: ${{ github.event_name }}
+          RUN_REF: ${{ github.ref }}
+          RUN_SHA: ${{ github.sha }}
+          PUSHED_TAG: ${{ github.ref_name }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [ "${EVENT}" = "push" ]; then
+            TAG="${PUSHED_TAG}"
+            EXPECTED_SHA="${RUN_SHA}"
+            ATTESTATIONS=true
+          elif [ "${EVENT}" = "workflow_dispatch" ]; then
+            if [ "${RUN_REF}" != "refs/heads/main" ]; then
+              echo "::error::Manual publishing must be started from main, not ${RUN_REF}."
+              exit 1
+            fi
+            # Recovery tags and the exact commits they must point to.
+            case "${REQUESTED_TAG}" in
+              v0.6.1) EXPECTED_SHA=1a9afda027612b456dd911d0ada05ca2809d10cf ;;
+              *) echo "::error::${REQUESTED_TAG} is not an allowed recovery tag."; exit 1 ;;
+            esac
+            TAG="${REQUESTED_TAG}"
+            ATTESTATIONS=false
+          else
+            echo "::error::Unsupported trigger ${EVENT}."
+            exit 1
+          fi
+          echo "Releasing ${TAG} (commit ${EXPECTED_SHA}), attestations: ${ATTESTATIONS}"
+          {
+            echo "tag=${TAG}"
+            echo "expected_sha=${EXPECTED_SHA}"
+            echo "attestations=${ATTESTATIONS}"
+          } >> "${GITHUB_OUTPUT}"
+
       - name: Check out the tagged source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
           persist-credentials: false
+
+      - name: Check that the checked-out commit is the tagged commit
+        env:
+          EXPECTED_SHA: ${{ steps.release.outputs.expected_sha }}
+        run: |
+          ACTUAL_SHA=$(git rev-parse HEAD)
+          echo "Expected ${EXPECTED_SHA}, checked out ${ACTUAL_SHA}"
+          if [ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]; then
+            echo "::error::The tag does not point to the expected commit."
+            exit 1
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -39,7 +108,7 @@ jobs:
 
       - name: Check that the tag matches the package version
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
           VERSION=$(python -c "import ast, pathlib; t = ast.parse(pathlib.Path('src/baba/_version.py').read_text()); print(next(n.value.value for n in t.body if isinstance(n, ast.Assign) and n.targets[0].id == '__version__'))")
           echo "Tag: ${TAG}  Package version: ${VERSION}"
@@ -96,3 +165,5 @@ jobs:
         with:
           packages-dir: dist/
           print-hash: true
+          # true for tag pushes; false only for the recovery path above.
+          attestations: ${{ needs.build.outputs.attestations == 'true' }}
