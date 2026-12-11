@@ -76,7 +76,7 @@ dev = [
 baba-gui = "baba.gui.main:main"
 
 [project.urls]
-Homepage = "https://github.com/falconinformatics/baba"
+Homepage = "https://falconinformatics.com/"
 Repository = "https://github.com/falconinformatics/baba"
 Issues = "https://github.com/falconinformatics/baba/issues"
 Changelog = "https://github.com/falconinformatics/baba/blob/main/CHANGELOG.md"

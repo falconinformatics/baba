@@ -1,0 +1,98 @@
+# Publish BABA to PyPI with Trusted Publishing (OIDC). No API tokens are stored or used.
+#
+# Runs only when a version tag such as v0.6.1 is pushed. The tag must match
+# baba._version.__version__, or nothing is built or published.
+#
+# PyPI Trusted Publisher settings that must match this file:
+#   Owner: falconinformatics   Repository: baba   Workflow: publish.yml   Environment: pypi
+
+name: Publish to PyPI
+
+on:
+  push:
+    tags:
+      - "v*"
+
+# Nothing by default; each job asks only for what it needs.
+permissions: {}
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build distributions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Check that the tag matches the package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION=$(python -c "import ast, pathlib; t = ast.parse(pathlib.Path('src/baba/_version.py').read_text()); print(next(n.value.value for n in t.body if isinstance(n, ast.Assign) and n.targets[0].id == '__version__'))")
+          echo "Tag: ${TAG}  Package version: ${VERSION}"
+          if [ "${TAG}" != "v${VERSION}" ]; then
+            echo "::error::Tag ${TAG} does not match the package version v${VERSION}."
+            exit 1
+          fi
+          echo "VERSION=${VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Install build tools
+        run: python -m pip install --upgrade "build>=1.2" "twine>=5"
+
+      - name: Build wheel and source distribution
+        run: python -m build
+
+      - name: Check distributions
+        run: |
+          python -m twine check --strict dist/*
+          ls -l dist
+          # Exactly the two expected BABA files, nothing else.
+          test "$(ls dist | wc -l)" -eq 2
+          test -f "dist/baba-${VERSION}-py3-none-any.whl"
+          test -f "dist/baba-${VERSION}.tar.gz"
+          sha256sum dist/*
+
+      - name: Store distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: baba-distributions
+          path: |
+            dist/baba-*.whl
+            dist/baba-*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/baba/
+    permissions:
+      id-token: write # OIDC token for PyPI Trusted Publishing; nothing else
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: baba-distributions
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
+          print-hash: true
