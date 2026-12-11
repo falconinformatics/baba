@@ -28,7 +28,17 @@ from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QLabel, QWidget
 from baba import theme
 
 if TYPE_CHECKING:
+    # ``WinDLL`` is intentionally absent from ctypes' non-Windows stubs. CDLL
+    # exposes the interface used below, so it is the portable type-checking view.
+    from ctypes import CDLL as _WindowsDLL
+
     from PySide6.QtCore import QEvent
+elif sys.platform == "win32":
+    from ctypes import WinDLL as _WindowsDLL
+else:
+    # Keep importing this module safe on Linux and macOS. WindowsFrame is only
+    # constructed when native_frame_supported() confirms the Windows Qt platform.
+    from ctypes import CDLL as _WindowsDLL
 
 #: Height of the custom title bar in device-independent pixels.
 TITLE_BAR_HEIGHT = 44
@@ -206,7 +216,7 @@ class WindowsFrame:
         self.window = window
         self.title_bar = title_bar
         self.wintypes = wintypes
-        self.user32 = ctypes.WinDLL("user32", use_last_error=True)
+        self.user32 = _WindowsDLL("user32", use_last_error=True)
         u = self.user32
         u.GetWindowLongPtrW.restype = ctypes.c_ssize_t
         u.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
