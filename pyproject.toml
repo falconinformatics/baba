@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "baba"
 dynamic = ["version"]
-description = "Make Data Trustworthy, Understand. Clean. Analyze. Automated EDA, data profiling, data quality checks and auditable data cleaning for pandas, with an optional desktop GUI."
+description = "Data understanding, quality assessment and auditable cleaning for tabular data: automated EDA, profiling, validation and HTML reports, with a Python library and an optional desktop GUI."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "GPL-3.0-only"
@@ -26,9 +26,14 @@ keywords = [
     "data-quality",
     "data-cleaning",
     "data-validation",
+    "data-preparation",
+    "data-visualization",
     "pandas",
     "csv",
     "excel",
+    "html-report",
+    "pyside6",
+    "gui",
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -77,6 +82,7 @@ baba-gui = "baba.gui.main:main"
 
 [project.urls]
 Homepage = "https://falconinformatics.com/"
+Documentation = "https://github.com/falconinformatics/baba/blob/main/docs/README.md"
 Repository = "https://github.com/falconinformatics/baba"
 Issues = "https://github.com/falconinformatics/baba/issues"
 Changelog = "https://github.com/falconinformatics/baba/blob/main/CHANGELOG.md"
