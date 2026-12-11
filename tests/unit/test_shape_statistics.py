@@ -1,6 +1,6 @@
 """Skewness and excess kurtosis without SciPy.
 
-BABA computes the bias-corrected skewness (G1) and excess kurtosis (G2) with
+Baba computes the bias-corrected skewness (G1) and excess kurtosis (G2) with
 NumPy. The reference values below were produced with
 ``scipy.stats.skew(values, bias=False)`` and
 ``scipy.stats.kurtosis(values, fisher=True, bias=False)`` (SciPy 1.18.1).
@@ -116,7 +116,7 @@ def test_missing_and_infinite_values_are_excluded() -> None:
 
 
 def test_agrees_with_scipy_when_installed() -> None:
-    """Live cross-check on random data; SciPy is not a BABA dependency."""
+    """Live cross-check on random data; SciPy is not a Baba dependency."""
     stats = pytest.importorskip("scipy.stats")
     rng = np.random.default_rng(20261211)
     samples = [

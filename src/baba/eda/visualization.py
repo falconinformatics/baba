@@ -25,7 +25,7 @@ from baba import theme
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.statistics import arithmetic_overflows, finite_values, safe_value_counts
 
-# Theme: every colour comes from the BABA design tokens (baba.theme), so the
+# Theme: every colour comes from the Baba design tokens (baba.theme), so the
 # charts match the desktop GUI and the HTML report. Classic blue carries the
 # data; burnt orange is kept for outliers and warning thresholds.
 CATEGORICAL = theme.CHART_CATEGORICAL
@@ -88,7 +88,7 @@ def _figure(figsize: tuple[float, float] = _FIGSIZE) -> Figure:
 
 
 def apply_theme(fig: Figure, grid: Literal["x", "y", "both"] | None = "y") -> Figure:
-    """Give every axes of ``fig`` the BABA look: light spines, soft grid, calm text.
+    """Give every axes of ``fig`` the Baba look: light spines, soft grid, calm text.
 
     Works on finished figures, so no global ``rcParams`` are touched (safe for
     library users and worker threads).

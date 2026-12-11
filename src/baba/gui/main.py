@@ -1,6 +1,6 @@
 """Console entry point for the desktop GUI.
 
-The ``baba`` and ``baba-gui`` commands and ``python -m baba.gui`` all call :func:`main`.
+The ``baba`` and ``baba-gui`` commands and ``python -m baba`` all call :func:`main`.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from collections.abc import Sequence
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="baba", description="BABA desktop GUI")
+    parser = argparse.ArgumentParser(prog="baba", description="Baba desktop GUI")
     parser.add_argument("file", nargs="?", help="CSV or XLSX file to open on start-up")
     parser.add_argument(
         "--smoke-test",
@@ -36,7 +36,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from baba.gui.window import MainWindow, apply_style
 
     app = QApplication.instance() or QApplication(sys.argv[:1])
-    app.setApplicationName("BABA")
+    app.setApplicationName("Baba")
     app.setOrganizationName("Falcon Informatics")
     apply_style(app)  # type: ignore[arg-type]
     window = MainWindow()
@@ -47,7 +47,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         pages = window.page_names()
         QTimer.singleShot(300, app.quit)
         code = app.exec()
-        print(f"BABA GUI smoke test OK: {len(pages)} pages ({', '.join(pages)})")
+        print(f"Baba GUI smoke test OK: {len(pages)} pages ({', '.join(pages)})")
         return int(code)
     return int(app.exec())
 

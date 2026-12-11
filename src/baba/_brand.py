@@ -1,6 +1,6 @@
 """Brand constants and packaged brand assets, shared by the GUI and the HTML report.
 
-The logo and icon artwork are the official BABA files (see ``branding/`` in the
+The logo and icon artwork are the official Baba files (see ``branding/`` in the
 source repository). They are used unchanged: same geometry, proportions and
 colour (:data:`baba.theme.LOGO_INK`).
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import base64
 from importlib import resources
 
-NAME = "BABA"
+NAME = "Baba"
 #: How the product name is written in running text: the window title bar and the About page.
 TITLE_NAME = "Baba"
 #: Official tagline. Use it verbatim.

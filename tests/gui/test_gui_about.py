@@ -52,7 +52,7 @@ def test_about_page_content(qtbot, window: MainWindow) -> None:  # type: ignore[
     about = window.page(AboutPage)
     texts = _labels(about)
     joined = "\n".join(texts)
-    assert "About" in texts and "About BABA" not in texts
+    assert "About" in texts and "About Baba" not in texts
     assert _about.PRODUCT_TAGLINE in texts
     assert {"Product", "Company", "Authors", "Licences"} <= set(texts)
     assert _about.PRODUCT_DESCRIPTION in texts

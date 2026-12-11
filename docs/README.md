@@ -1,6 +1,6 @@
-# BABA documentation
+# Baba documentation
 
-This page is the entry point to the BABA documentation. BABA does not have a separately hosted documentation website; the guides below live in this repository.
+This page is the entry point to the Baba documentation. Baba does not have a separately hosted documentation website; the guides below live in this repository.
 
 ## User guide
 
@@ -11,12 +11,12 @@ The [project README](https://github.com/falconinformatics/baba#readme) is the ma
 | Installing the library and the desktop interface | [Installation](https://github.com/falconinformatics/baba#installation) |
 | A first analysis in a few lines of Python | [Quick start](https://github.com/falconinformatics/baba#quick-start) |
 | Starting and using the desktop interface | [Desktop GUI](https://github.com/falconinformatics/baba#desktop-gui) |
-| What BABA analyses, checks and cleans | [Features](https://github.com/falconinformatics/baba#features) |
+| What Baba analyses, checks and cleans | [Features](https://github.com/falconinformatics/baba#features) |
 | Loading, profiling, cleaning, validating and exporting from Python | [Python API](https://github.com/falconinformatics/baba#python-api) |
 | How cleaning approval and the audit trail work | [Cleaning safety and approval model](https://github.com/falconinformatics/baba#cleaning-safety-and-approval-model) |
 | Output files and reports | [Export and reporting](https://github.com/falconinformatics/baba#export-and-reporting) |
 | Run time and memory use | [Performance](https://github.com/falconinformatics/baba#performance) |
-| What BABA does not do | [Known limitations](https://github.com/falconinformatics/baba#known-limitations) |
+| What Baba does not do | [Known limitations](https://github.com/falconinformatics/baba#known-limitations) |
 
 The public API also has docstrings: `help(baba.BABA)` in Python shows the methods and their parameters.
 

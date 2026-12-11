@@ -30,7 +30,7 @@ PRODUCT_DESCRIPTION_PARAGRAPHS: tuple[str, ...] = (
 )
 PRODUCT_DESCRIPTION = "\n\n".join(PRODUCT_DESCRIPTION_PARAGRAPHS)
 PRODUCT_LOGO_SVG = LOGO_SVG
-#: The geometric BABA symbol, shown above the product name on the About page.
+#: The geometric Baba symbol, shown above the product name on the About page.
 PRODUCT_ICON_SVG = ICON_SVG
 
 #: Release dates shown on the About page, as set by the product owner
@@ -67,7 +67,7 @@ LICENSE_DESCRIPTION = (
 
 
 def version() -> str:
-    """The running BABA version.
+    """The running Baba version.
 
     ``baba._version`` is the single source: the build reads it to write the
     package metadata (``[tool.setuptools.dynamic]``), so an installed wheel's

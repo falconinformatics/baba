@@ -1,4 +1,4 @@
-"""About BABA: product, company, authors and licence.
+"""About Baba: product, company, authors and licence.
 
 Every value shown here comes from :mod:`baba._about`; this module only lays it out.
 """
@@ -28,7 +28,7 @@ from baba.gui.widgets.brand import png_pixmap, svg_pixmap
 LOGO_COLUMN = 168
 #: Display width of the logos inside that column.
 LOGO_WIDTH = 148
-#: The BABA icon is square; this size balances it against the product details.
+#: The Baba icon is square; this size balances it against the product details.
 PRODUCT_ICON_SIZE = 116
 
 
@@ -165,7 +165,7 @@ class AboutPage(Page):
         frame, layout = card("Product")
         row = QHBoxLayout()
         row.setSpacing(20)
-        # The official BABA icon, centred in the logo column (over the same span as
+        # The official Baba icon, centred in the logo column (over the same span as
         # the company logo below) and vertically centred against the details.
         self.product_logo = QLabel()
         self.product_logo.setObjectName("aboutProductLogo")

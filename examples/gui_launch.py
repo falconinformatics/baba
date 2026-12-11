@@ -1,6 +1,6 @@
 """6. Launch the desktop GUI from Python (installed with: pip install baba).
 
-Equivalent shell commands:  baba   or   python -m baba.gui
+Equivalent shell commands:  baba   or   python -m baba
 """
 
 from baba.gui import launch

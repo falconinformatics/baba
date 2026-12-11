@@ -48,7 +48,7 @@ def test_plan_and_history_helpers(messy_df: pd.DataFrame) -> None:
 def test_report_carries_logo_and_tagline(messy_df: pd.DataFrame, tmp_path: Path) -> None:
     html = Path(BABA(data=messy_df).generate_report(tmp_path / "r.html")).read_text("utf-8")
     assert TAGLINE in html and SUBLINE in html
-    assert 'aria-label="BABA logo"' in html and "<svg " in html
+    assert 'aria-label="Baba logo"' in html and "<svg " in html
     # the original logo artwork colour, not a recoloured variant
     assert 'fill="#0f013c"' in html
     # self-contained: no remote images, fonts or stylesheets

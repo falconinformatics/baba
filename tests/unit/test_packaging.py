@@ -45,8 +45,9 @@ def test_gui_commands_share_one_entry_point() -> None:
     scripts = PROJECT["scripts"]
     assert scripts["baba"] == "baba.gui.main:main"
     assert scripts["baba-gui"] == scripts["baba"]
-    main_module = (ROOT / "src" / "baba" / "gui" / "__main__.py").read_text(encoding="utf-8")
-    assert "from baba.gui.main import main" in main_module
+    main_module = (ROOT / "src" / "baba" / "__main__.py").read_text(encoding="utf-8")
+    assert "from baba.gui.main import main" in main_module  # python -m baba
+    assert not (ROOT / "src" / "baba" / "gui" / "__main__.py").exists()  # removed in 0.6.2
 
 
 @pytest.mark.skipif(sys.platform.startswith(("win", "darwin")), reason="X11/Wayland only")

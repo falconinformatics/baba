@@ -14,7 +14,7 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 
 
 def make_messy_frame(n: int = 60, seed: int = 42) -> pd.DataFrame:
-    """A dataset with every kind of issue BABA looks for, in known quantities."""
+    """A dataset with every kind of issue Baba looks for, in known quantities."""
     rng = np.random.default_rng(seed)
     age = rng.integers(18, 80, n).astype(float)
     age[[3, 10, 20]] = np.nan

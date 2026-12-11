@@ -123,7 +123,7 @@ def normalize_column_names(names: Sequence[Any]) -> tuple[list[str], list[str]]:
 
 
 def prepare_dataframe(data: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
-    """Copy a user DataFrame into BABA's internal form.
+    """Copy a user DataFrame into Baba's internal form.
 
     The caller's object is never modified. Column names are made unique
     strings and a non-unique index is replaced by a RangeIndex (with a

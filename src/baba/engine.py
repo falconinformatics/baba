@@ -1,4 +1,4 @@
-"""The BABA engine: one object that drives the whole workflow.
+"""The Baba engine: one object that drives the whole workflow.
 
 Both the Python API and the desktop GUI use this class; no analysis or
 cleaning logic lives anywhere else.
@@ -370,9 +370,9 @@ class BABA:
     ) -> str:
         """Write a self-contained HTML report and return its path."""
         report_title = title or (
-            f"BABA report - {Path(self._state.source.path).name}"
+            f"Baba report - {Path(self._state.source.path).name}"
             if self._state.source.path
-            else "BABA report"
+            else "Baba report"
         )
         from baba.reporting.html_report import build_report  # noqa: PLC0415  (matplotlib)
 

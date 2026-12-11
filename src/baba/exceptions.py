@@ -1,4 +1,4 @@
-"""Structured exceptions raised by BABA.
+"""Structured exceptions raised by Baba.
 
 Messages never include raw cell values from the dataset; they reference
 column names, counts and file paths only.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 
 class BABAError(Exception):
-    """Base class for every error raised by BABA."""
+    """Base class for every error raised by Baba."""
 
 
 class DataLoadError(BABAError):

@@ -1,4 +1,4 @@
-"""BABA - automated EDA, data profiling, data quality and data cleaning.
+"""Baba - automated EDA, data profiling, data quality and data cleaning.
 
 Quick start::
 

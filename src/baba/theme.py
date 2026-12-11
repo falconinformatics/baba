@@ -1,4 +1,4 @@
-"""BABA design tokens: the single source of every colour used by BABA.
+"""Baba design tokens: the single source of every colour used by Baba.
 
 The Qt stylesheet (``baba/gui/resources/style.qss``), the matplotlib charts
 (:mod:`baba.eda.visualization`) and the HTML report all read their colours

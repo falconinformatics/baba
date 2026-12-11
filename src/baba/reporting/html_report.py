@@ -24,16 +24,16 @@ if TYPE_CHECKING:
 
 
 def _logo_svg() -> str:
-    """The official BABA logo (original artwork and colour), inlined so the report
+    """The official Baba logo (original artwork and colour), inlined so the report
     stays a single self-contained file with no external requests."""
     svg = asset_text(LOGO_SVG).strip()
     # Inline SVG in HTML needs no namespace; dropping it keeps the report URL-free.
     svg = svg.replace(' xmlns="http://www.w3.org/2000/svg"', "", 1)
-    return svg.replace("<svg ", '<svg role="img" aria-label="BABA logo" ', 1)
+    return svg.replace("<svg ", '<svg role="img" aria-label="Baba logo" ', 1)
 
 
 def _css() -> str:
-    """Report stylesheet built from the BABA design tokens (same colours as the GUI)."""
+    """Report stylesheet built from the Baba design tokens (same colours as the GUI)."""
     t = TOKENS
     sev = SEVERITY_COLORS
     return f"""
@@ -669,10 +669,10 @@ def build_report(engine: BABA, *, title: str, include_charts: bool = True) -> st
         f'<header><div class="brand"><div class="logo">{_logo_svg()}</div>'
         f'<div class="tagline">{esc(TAGLINE)}</div>'
         f'<div class="subline">{esc(SUBLINE)}</div></div>'
-        f"<div><h1>{esc(title)}</h1><p>Generated {generated} by BABA {__version__}. "
+        f"<div><h1>{esc(title)}</h1><p>Generated {generated} by Baba {__version__}. "
         f"{overview.rows:,} rows x {overview.columns} columns.</p></div></header>"
         f"<nav>{nav}</nav><main>{''.join(parts)}</main>"
-        f"<footer>{esc(TAGLINE)} Generated locally by BABA {__version__}; "
+        f"<footer>{esc(TAGLINE)} Generated locally by Baba {__version__}; "
         "no data left this computer. This report is self-contained and works offline.</footer>"
         "</body></html>"
     )

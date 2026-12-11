@@ -1,24 +1,27 @@
 # Changelog
 
-All notable changes to BABA are recorded here.
+All notable changes to Baba are recorded here.
 
-## 0.6.2 — pending (not yet released)
+## 0.6.2
+
+Release date: 11 December 2026.
 
 ### One installation for the library and the desktop GUI
 
 - `pip install baba` now installs the complete Python library **and** the desktop GUI. The
-  `gui` and `all` extras were removed; `pip install "baba[gui]"` still installs BABA but pip
+  `gui` and `all` extras were removed; `pip install "baba[gui]"` still installs Baba but pip
   warns that the extra no longer exists.
-- New primary GUI command **`baba`**. `baba-gui` is kept as an alias and `python -m baba.gui`
-  still works; all three call the same `baba.gui.main:main`.
+- New primary GUI command **`baba`**, with **`python -m baba`** as the alternative. `baba-gui`
+  is kept as an alias; all three call the same `baba.gui.main:main`.
+- `python -m baba.gui` was removed; use `python -m baba` instead.
 - On Linux without a graphical display, the GUI command now exits with an explanatory message
   instead of letting Qt abort the process. The Python library is unaffected.
 
 ### Smaller installation
 
-- The GUI depends on **`PySide6-Essentials`** instead of the full `PySide6` package. BABA uses
+- The GUI depends on **`PySide6-Essentials`** instead of the full `PySide6` package. Baba uses
   only QtCore, QtGui, QtWidgets and QtSvg, which are all in Essentials; the full package also
-  pulled in the Qt Addons, WebEngine and Pdf wheels, which BABA never used.
+  pulled in the Qt Addons, WebEngine and Pdf wheels, which Baba never used.
 - **SciPy is no longer a dependency.** Bias-corrected skewness and excess kurtosis are now
   computed with NumPy using the same formulas and arithmetic as
   `scipy.stats.skew(bias=False)` and `scipy.stats.kurtosis(fisher=True, bias=False)`
@@ -35,7 +38,7 @@ All notable changes to BABA are recorded here.
 
 Release date: 11 December 2026.
 
-0.6.1 is the first version of BABA published on PyPI. Everything below, including the
+0.6.1 is the first version of Baba published on PyPI. Everything below, including the
 sections describing earlier development work, is part of this release. Earlier version
 numbers (0.5.0b1, 0.5.0) were internal development builds that were never published.
 
@@ -166,7 +169,7 @@ The repository previously contained only a placeholder README; everything below 
 - "Numbers stored as text" now calls out values with leading zeros, which are usually codes.
 - Validation reports the missing percentage to two decimals; the cleaning page gives the plan tables more room; font-glyph warnings from charts with non-Latin labels are silenced.
 - Added `LICENSE` and licence metadata. *(Historical: this development build was MIT
-  licensed. BABA 0.6.1, the first public release, is licensed under GPL-3.0-only; see
+  licensed. Baba 0.6.1, the first public release, is licensed under GPL-3.0-only; see
   "Licence, About page and title bar" above.)*
 
 #### Design
@@ -175,7 +178,7 @@ The repository previously contained only a placeholder README; everything below 
 - The HTML report uses the same colours.
 
 #### Branding
-- Official BABA logo and icon (traced to crisp vector SVG) with the tagline "Understand. Clean. Analyze.": in the GUI sidebar, as the window/taskbar icon, in the HTML report header (inlined, so the report stays a single offline file) and at the top of the README. Brand assets live in `baba.assets` so the report can use them without the GUI extra.
+- Official Baba logo and icon (traced to crisp vector SVG) with the tagline "Understand. Clean. Analyze.": in the GUI sidebar, as the window/taskbar icon, in the HTML report header (inlined, so the report stays a single offline file) and at the top of the README. Brand assets live in `baba.assets` so the report can use them without the GUI extra.
 
 #### Release readiness
 - Removed unused code: the `categorical_max_ratio` setting (it had no effect), and unused constants, helpers and GUI attributes.

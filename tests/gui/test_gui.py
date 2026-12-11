@@ -199,7 +199,7 @@ def test_worker_error_path(qtbot, window: MainWindow) -> None:  # type: ignore[n
 
 
 def test_smoke_entry_point() -> None:
-    """``python -m baba.gui --smoke-test`` starts the GUI and exits cleanly.
+    """``python -m baba --smoke-test`` starts the GUI and exits cleanly.
 
     Run in a subprocess: quitting a QApplication event loop inside the test
     process would stop the global thread pool used by later GUI tests.
@@ -210,7 +210,7 @@ def test_smoke_entry_point() -> None:
 
     env = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
     proc = subprocess.run(
-        [sys.executable, "-m", "baba.gui", "--smoke-test"],
+        [sys.executable, "-m", "baba", "--smoke-test"],
         capture_output=True,
         text=True,
         timeout=120,
@@ -218,4 +218,4 @@ def test_smoke_entry_point() -> None:
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
-    assert "BABA GUI smoke test OK: 9 pages" in proc.stdout
+    assert "Baba GUI smoke test OK: 9 pages" in proc.stdout

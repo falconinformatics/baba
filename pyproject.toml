@@ -58,9 +58,9 @@ dependencies = [
     "numpy>=1.26",
     "openpyxl>=3.1",
     "matplotlib>=3.8",
-    # Desktop GUI. BABA uses only QtCore, QtGui, QtWidgets and QtSvg, which are all
+    # Desktop GUI. Baba uses only QtCore, QtGui, QtWidgets and QtSvg, which are all
     # in PySide6-Essentials; the full "PySide6" package adds the Addons, WebEngine and
-    # Pdf wheels, which BABA never imports.
+    # Pdf wheels, which Baba never imports.
     "PySide6-Essentials>=6.6",
 ]
 

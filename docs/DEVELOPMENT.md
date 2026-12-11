@@ -11,7 +11,7 @@ pip install -e ".[dev]"
 ```
 
 `dev` adds pytest, pytest-qt, pytest-cov, ruff, mypy, pandas-stubs, build, twine and SciPy
-(SciPy is only a reference implementation for the statistics tests; BABA does not use it).
+(SciPy is only a reference implementation for the statistics tests; Baba does not use it).
 PySide6-Essentials is a normal runtime dependency, so the GUI is always installed.
 
 ## Project structure
@@ -97,7 +97,7 @@ python -m venv .venv-check && .venv-check/bin/pip install dist/baba-<version>-py
 .venv-check/bin/python -c "import baba, sys; assert 'PySide6' not in sys.modules"
 .venv-check/bin/baba --smoke-test
 .venv-check/bin/baba-gui --smoke-test
-.venv-check/bin/python -m baba.gui --smoke-test
+.venv-check/bin/python -m baba --smoke-test
 ```
 
 Repeat with `dist/baba-<version>.tar.gz` in a second clean environment. A plain install of the

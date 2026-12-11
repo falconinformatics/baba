@@ -1,6 +1,6 @@
 <p align="center">
   <br>
-  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/branding/exported/baba-logo.png" alt="BABA" width="600">
+  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/branding/exported/baba-logo.png" alt="Baba" width="600">
   <br>
 </p>
 
@@ -8,9 +8,9 @@
 
 ---
 
-BABA is a Python-based data understanding, quality assessment and preparation platform that combines a developer-friendly Python library with a desktop graphical interface. It takes a CSV file, an Excel workbook or a pandas DataFrame and helps you understand it, find what is wrong with it, fix it under your control and show exactly what changed.
+Baba is a Python-based data understanding, quality assessment and preparation platform that combines a developer-friendly Python library with a desktop graphical interface. It takes a CSV file, an Excel workbook or a pandas DataFrame and helps you understand it, find what is wrong with it, fix it under your control and show exactly what changed.
 
-BABA supports:
+Baba supports:
 
 - automated exploratory data analysis (EDA);
 - data profiling and statistical summaries;
@@ -22,18 +22,18 @@ BABA supports:
 
 ## Key capabilities
 
-BABA brings together two complementary interfaces:
+Baba brings together two complementary interfaces:
 
 - **Python developer library**: programmatic access to dataset import, profiling, EDA, data quality checks, cleaning, validation and reporting.
 - **Desktop application**: a graphical interface for exploring datasets, reviewing quality findings, approving cleaning operations and exporting results.
 
-Both interfaces use the same underlying BABA processing engine, so the same input and the same approved operations produce identical results in either one.
+Both interfaces use the same underlying Baba processing engine, so the same input and the same approved operations produce identical results in either one.
 
 ## Technology and supported inputs
 
-BABA reads CSV and other delimited text files (TSV, TXT), Excel workbooks (XLSX and XLSM) and pandas DataFrames. It is built on pandas, NumPy, openpyxl and Matplotlib; the desktop interface uses PySide6 (Qt for Python). One installation provides both the library and the desktop application.
+Baba reads CSV and other delimited text files (TSV, TXT), Excel workbooks (XLSX and XLSM) and pandas DataFrames. It is built on pandas, NumPy, openpyxl and Matplotlib; the desktop interface uses PySide6 (Qt for Python). One installation provides both the library and the desktop application.
 
-**Local processing.** BABA processes data on your computer. The library makes no network calls, sends no telemetry and never modifies your source file. HTML reports are single files with embedded charts and no external resources. The only network-related action in the desktop interface is opening the company website, LinkedIn or email links on the About page in your browser or mail client, and only when you click them.
+**Local processing.** Baba processes data on your computer. The library makes no network calls, sends no telemetry and never modifies your source file. HTML reports are single files with embedded charts and no external resources. The only network-related action in the desktop interface is opening the company website, LinkedIn or email links on the About page in your browser or mail client, and only when you click them.
 
 ## Compatibility and project health
 
@@ -47,7 +47,7 @@ BABA reads CSV and other delimited text files (TSV, TXT), Excel workbooks (XLSX 
 | | |
 |---|---|
 | **Python** | 3.10, 3.11, 3.12 and 3.13 |
-| **Operating systems** | Tested on Windows and Linux. Qt wheels are also published for macOS, but BABA is not tested on macOS. |
+| **Operating systems** | Tested on Windows and Linux. Qt wheels are also published for macOS, but Baba is not tested on macOS. |
 | **Continuous integration** | The [CI workflow](https://github.com/falconinformatics/baba/actions/workflows/ci.yml) runs linting (ruff), type checking (mypy) and the full test suite on every supported Python version on Windows and Linux. It also builds the wheel and sdist, validates them with `twine check --strict`, installs each one into a clean environment with a plain `pip install` and starts the desktop interface with the `baba` command. |
 
 ## Installation
@@ -67,7 +67,7 @@ baba
 The alternative is:
 
 ```bash
-python -m baba.gui
+python -m baba
 ```
 
 ### Use the Python library
@@ -89,7 +89,7 @@ from baba import BABA
 | Matplotlib | 3.8 | charts in the Python API, the desktop GUI and the HTML report |
 | PySide6-Essentials | 6.6 | desktop interface (QtCore, QtGui, QtWidgets and QtSvg) |
 
-BABA depends on `PySide6-Essentials`, not the full `PySide6` package, because it uses only the essential Qt modules. If the full `PySide6` package is already installed, BABA uses it.
+Baba depends on `PySide6-Essentials`, not the full `PySide6` package, because it uses only the essential Qt modules. If the full `PySide6` package is already installed, Baba uses it.
 
 ## Quick start
 
@@ -127,7 +127,7 @@ The desktop application is part of the standard installation. Start it with:
 baba
 ```
 
-or with `python -m baba.gui`. `baba data.csv` opens a file on start-up. The `baba-gui` command from earlier releases still works and starts the same application.
+or with `python -m baba`. `baba data.csv` opens a file on start-up. The `baba-gui` command from earlier releases still works and starts the same application.
 
 On Linux the GUI needs a graphical desktop session. Without a display (for example on a server or over SSH without X forwarding) the `baba` command exits with an explanatory message; the Python library works normally there.
 
@@ -244,7 +244,7 @@ Results provide `to_dict()`, and tabular results also provide `to_frame()`. Thre
 
 ## Cleaning safety and approval model
 
-- **The original is protected.** BABA keeps the data as loaded separately from the working copy and records a SHA-256 fingerprint of it. Validation reports if the original has changed.
+- **The original is protected.** Baba keeps the data as loaded separately from the working copy and records a SHA-256 fingerprint of it. Validation reports if the original has changed.
 - **Safe operations only by default.** `clean()` without a plan runs only the six safe operations (invisible characters, whitespace trimming, blank text to missing, empty columns, empty rows, exact duplicates).
 - **Explicit approval for everything else.** Approval-required operations in a plan are skipped unless approved, and running one directly without approval raises `ApprovalRequiredError`.
 - **Atomic operations.** Each operation works on a copy. If it fails, the data stays exactly as it was before that operation, the failure is recorded, and the remaining operations continue (or stop, with `stop_on_error=True`).
@@ -262,7 +262,7 @@ Results provide `to_dict()`, and tabular results also provide `to_frame()`. Thre
 
 ## Performance
 
-BABA loads and processes the whole dataset **in memory**; there is no chunked or streaming processing.
+Baba loads and processes the whole dataset **in memory**; there is no chunked or streaming processing.
 
 Indicative timings for a synthetic dataset of 10,100 rows and 20 columns (numeric, integer, categorical, date-as-text and identifier columns, 5% missing values, 1% duplicate rows), measured on a laptop with an Intel Core i3-1005G1 (2 cores, 4 threads) and 8 GB RAM, Windows 10, Python 3.12 and pandas 3.0:
 
@@ -281,13 +281,13 @@ The peak memory of the whole Python process during this run was 278 MiB, of whic
 
 - Run time grows with the number of rows and columns. Report generation time depends mainly on the number of charted columns.
 - XLSX export is much slower than CSV because openpyxl writes it cell by cell; prefer CSV for large datasets.
-- Plan for several times the in-memory size of the data in RAM: BABA keeps the original and the working copy, and some analyses create temporary copies.
+- Plan for several times the in-memory size of the data in RAM: Baba keeps the original and the working copy, and some analyses create temporary copies.
 
 ## Architecture
 
 ```
           Python API                        Desktop GUI
-     from baba import BABA            baba / python -m baba.gui
+     from baba import BABA              baba / python -m baba
                \                                /
                 \                              /
                  +--------  baba.BABA  -------+     one shared engine
@@ -299,7 +299,7 @@ Both interfaces are included in the same standard installation. The GUI contains
 
 ```
 src/baba/
-  engine.py      BABA: the shared engine
+  engine.py      the shared engine (the BABA class)
   io/            readers (CSV/XLSX/DataFrame) and atomic writers
   eda/           type inference, overview, profiling, statistics, missing values,
                  correlation, outliers, charts
@@ -334,17 +334,17 @@ src/baba/
 
 ## Authors and contributors
 
-BABA is written by Zabiullah Khan, Syeda Zoya, Juveria Talha, Insiya Maryam, RajuKumar Allam and Sasi Kumar A.
+Baba is written by Zabiullah Khan, Syeda Zoya, Juveria Talha, Insiya Maryam, RajuKumar Allam and Sasi Kumar A.
 
 Contributions are welcome: see the [development guide](https://github.com/falconinformatics/baba/blob/main/docs/DEVELOPMENT.md) for setup, the quality checks and the contribution rules.
 
 ## Licence
 
-BABA is free software released under the [GNU General Public License v3.0 (GPL-3.0-only)](https://github.com/falconinformatics/baba/blob/main/LICENSE). See the [LICENSE](https://github.com/falconinformatics/baba/blob/main/LICENSE) file for the complete licence terms. The licence text is also installed with the package.
+Baba is free software released under the [GNU General Public License v3.0 (GPL-3.0-only)](https://github.com/falconinformatics/baba/blob/main/LICENSE). See the [LICENSE](https://github.com/falconinformatics/baba/blob/main/LICENSE) file for the complete licence terms. The licence text is also installed with the package.
 
 ## About Falcon Informatics
 
-BABA is developed and maintained by [Falcon Informatics](https://falconinformatics.com/).
+Baba is developed and maintained by [Falcon Informatics](https://falconinformatics.com/).
 
 - Website: [falconinformatics.com](https://falconinformatics.com/)
 - LinkedIn: [linkedin.com/company/falconinformatics](https://www.linkedin.com/company/falconinformatics)

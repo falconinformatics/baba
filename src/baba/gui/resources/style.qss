@@ -1,4 +1,4 @@
-/* BABA desktop theme.
+/* Baba desktop theme.
    This is a string.Template: each placeholder is a design token from baba.theme,
    so no colour is defined here. Navy structure, classic-blue actions, white
    and light-grey surfaces, pale sky-blue selection, burnt orange for warnings. */

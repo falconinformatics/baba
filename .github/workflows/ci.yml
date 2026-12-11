@@ -113,6 +113,6 @@ jobs:
             "$bin/python" -c "import pandas as pd, baba; b = baba.BABA(data=pd.DataFrame({'a': [1, 2, None, 4, 9]})); b.clean(); assert b.validate().passed; b.plot('histogram', 'a').savefig('a.png'); b.generate_report('r.html')"
             "$bin/baba" --smoke-test
             "$bin/baba-gui" --smoke-test
-            "$bin/python" -m baba.gui --smoke-test
+            "$bin/python" -m baba --smoke-test
             echo "::endgroup::"
           done

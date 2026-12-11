@@ -1,6 +1,6 @@
 """Analysis thresholds and limits.
 
-Every heuristic used by BABA reads its threshold from :class:`BABAConfig`
+Every heuristic used by Baba reads its threshold from :class:`BABAConfig`
 so that behaviour is explicit and adjustable.
 """
 

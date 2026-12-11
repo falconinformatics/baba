@@ -1,4 +1,4 @@
-# Publish BABA to PyPI with Trusted Publishing (OIDC). No API tokens are stored or used.
+# Publish Baba to PyPI with Trusted Publishing (OIDC). No API tokens are stored or used.
 #
 # Two ways to start it:
 #
@@ -128,7 +128,7 @@ jobs:
         run: |
           python -m twine check --strict dist/*
           ls -l dist
-          # Exactly the two expected BABA files, nothing else.
+          # Exactly the two expected Baba files, nothing else.
           test "$(ls dist | wc -l)" -eq 2
           test -f "dist/baba-${VERSION}-py3-none-any.whl"
           test -f "dist/baba-${VERSION}.tar.gz"

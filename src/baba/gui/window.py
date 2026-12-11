@@ -54,7 +54,7 @@ def stylesheet() -> str:
 
 
 def app_icon() -> QIcon:
-    """The official BABA icon (packaged PNG, transparent background)."""
+    """The official Baba icon (packaged PNG, transparent background)."""
     pixmap = QPixmap()
     pixmap.loadFromData(asset_bytes(ICON_PNG), "PNG")
     return QIcon(pixmap)
@@ -76,7 +76,7 @@ def window_title() -> str:
 
 class MainWindow(QMainWindow):
     def __init__(self, custom_title_bar: bool | None = None) -> None:
-        """``custom_title_bar``: draw the taller BABA title bar (default: on Windows)."""
+        """``custom_title_bar``: draw the taller Baba title bar (default: on Windows)."""
         super().__init__()
         self.setWindowTitle(window_title())
         self.setWindowIcon(app_icon())
@@ -261,7 +261,7 @@ class MainWindow(QMainWindow):
                 current.on_show()
 
     def _error(self, message: str) -> None:
-        QMessageBox.critical(self, "BABA", message)
+        QMessageBox.critical(self, "Baba", message)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.state.tasks.busy:

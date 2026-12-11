@@ -1,7 +1,7 @@
-"""PySide6 desktop GUI for BABA.
+"""PySide6 desktop GUI for Baba.
 
-Installed with BABA itself (``pip install baba``) and started with ``baba``,
-``baba-gui`` or ``python -m baba.gui``. Every page calls the shared
+Installed with Baba itself (``pip install baba``) and started with ``baba``,
+``python -m baba`` (or the older ``baba-gui`` command). Every page calls the shared
 :class:`baba.BABA` engine; the GUI contains presentation code only. Nothing
 here imports Qt until the GUI is launched.
 """
@@ -20,7 +20,7 @@ def require_gui() -> None:
     """Raise :class:`GUIDependencyError` with a fix if Qt cannot be loaded.
 
     PySide6 (from the ``PySide6-Essentials`` distribution) is a required
-    dependency of BABA, so this only fails for a damaged or incomplete install.
+    dependency of Baba, so this only fails for a damaged or incomplete install.
     """
     try:
         from PySide6 import QtCore, QtGui, QtSvg, QtWidgets  # noqa: F401, PLC0415
@@ -32,7 +32,7 @@ def require_gui() -> None:
             else ""
         )
         raise GUIDependencyError(
-            "The BABA desktop GUI could not load Qt (PySide6): "
+            "The Baba desktop GUI could not load Qt (PySide6): "
             f"{exc}. Repair the installation with:  {_REINSTALL}.{hint}"
         ) from exc
 
@@ -48,7 +48,7 @@ def require_display() -> None:
     if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
         return
     raise GUIDependencyError(
-        "The BABA desktop GUI needs a graphical display, but neither DISPLAY nor "
+        "The Baba desktop GUI needs a graphical display, but neither DISPLAY nor "
         "WAYLAND_DISPLAY is set (for example on a server or over SSH without X forwarding). "
         "Run it from a desktop session, or use the Python library instead: "
         "from baba import BABA"
