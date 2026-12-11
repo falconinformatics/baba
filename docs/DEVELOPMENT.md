@@ -10,7 +10,9 @@ python -m venv .venv
 pip install -e ".[dev]"
 ```
 
-`dev` installs pytest, pytest-qt, pytest-cov, ruff, mypy, pandas-stubs, build, twine and PySide6.
+`dev` adds pytest, pytest-qt, pytest-cov, ruff, mypy, pandas-stubs, build, twine and SciPy
+(SciPy is only a reference implementation for the statistics tests; BABA does not use it).
+PySide6-Essentials is a normal runtime dependency, so the GUI is always installed.
 
 ## Project structure
 
@@ -74,7 +76,7 @@ ruff check .
 ruff format --check .
 mypy src/
 pytest                      # all suites; GUI tests run offscreen
-pytest -m "not gui"         # without Qt
+pytest -m "not gui"         # skip the Qt widget tests
 pytest --cov=baba --cov-report=term-missing   # coverage
 ```
 
@@ -83,7 +85,7 @@ GUI tests set `QT_QPA_PLATFORM=offscreen` automatically (see `tests/conftest.py`
 ## Packaging
 
 ```bash
-python -m build             # dist/baba-0.6.1-py3-none-any.whl and dist/baba-0.6.1.tar.gz
+python -m build             # dist/baba-<version>-py3-none-any.whl and dist/baba-<version>.tar.gz
 twine check --strict dist/*  # metadata and README render as PyPI will show them
 ```
 
@@ -91,12 +93,15 @@ Verify in clean environments before any release (Linux/macOS paths; on Windows u
 `.venv-core\Scripts\python.exe` and so on):
 
 ```bash
-python -m venv .venv-core && .venv-core/bin/pip install dist/baba-0.6.1-py3-none-any.whl
-.venv-core/bin/python -c "import baba, sys; assert 'PySide6' not in sys.modules"
-python -m venv .venv-gui && .venv-gui/bin/pip install "dist/baba-0.6.1-py3-none-any.whl[gui]"
-.venv-gui/bin/baba-gui --smoke-test
-.venv-gui/bin/python -m baba.gui --smoke-test
+python -m venv .venv-check && .venv-check/bin/pip install dist/baba-<version>-py3-none-any.whl
+.venv-check/bin/python -c "import baba, sys; assert 'PySide6' not in sys.modules"
+.venv-check/bin/baba --smoke-test
+.venv-check/bin/baba-gui --smoke-test
+.venv-check/bin/python -m baba.gui --smoke-test
 ```
+
+Repeat with `dist/baba-<version>.tar.gz` in a second clean environment. A plain install of the
+local file resolves the same dependencies as `pip install baba` from PyPI.
 
 `--smoke-test` builds the main window with every page and exits; on a headless machine set
 `QT_QPA_PLATFORM=offscreen`.

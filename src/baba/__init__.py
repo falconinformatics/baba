@@ -12,8 +12,9 @@ Quick start::
     baba.export("cleaned.csv")
     baba.generate_report("eda_report.html")
 
-The desktop GUI lives in :mod:`baba.gui` and is not imported here, so the
-library works without PySide6.
+The desktop GUI lives in :mod:`baba.gui` (start it with the ``baba`` command).
+It is installed with the library but not imported here: ``import baba`` never
+loads Qt, and matplotlib is loaded only when a chart or report is created.
 """
 
 from baba._version import __version__

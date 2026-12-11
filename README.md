@@ -31,7 +31,7 @@ Both interfaces use the same underlying BABA processing engine, so the same inpu
 
 ## Technology and supported inputs
 
-BABA reads CSV and other delimited text files (TSV, TXT), Excel workbooks (XLSX and XLSM) and pandas DataFrames. It is built on pandas, NumPy, SciPy, openpyxl and Matplotlib; the desktop interface uses PySide6 (Qt for Python).
+BABA reads CSV and other delimited text files (TSV, TXT), Excel workbooks (XLSX and XLSM) and pandas DataFrames. It is built on pandas, NumPy, openpyxl and Matplotlib; the desktop interface uses PySide6 (Qt for Python). One installation provides both the library and the desktop application.
 
 **Local processing.** BABA processes data on your computer. The library makes no network calls, sends no telemetry and never modifies your source file. HTML reports are single files with embedded charts and no external resources. The only network-related action in the desktop interface is opening the company website, LinkedIn or email links on the About page in your browser or mail client, and only when you click them.
 
@@ -47,8 +47,8 @@ BABA reads CSV and other delimited text files (TSV, TXT), Excel workbooks (XLSX 
 | | |
 |---|---|
 | **Python** | 3.10, 3.11, 3.12 and 3.13 |
-| **Operating systems** | Tested on Windows and Linux |
-| **Continuous integration** | The [CI workflow](https://github.com/falconinformatics/baba/actions/workflows/ci.yml) runs linting (ruff), type checking (mypy) and the full test suite on every supported Python version on Windows and Linux. It also checks that the library works without PySide6, builds the wheel and sdist, validates them with `twine check --strict` and starts the desktop interface from a clean install. |
+| **Operating systems** | Tested on Windows and Linux. Qt wheels are also published for macOS, but BABA is not tested on macOS. |
+| **Continuous integration** | The [CI workflow](https://github.com/falconinformatics/baba/actions/workflows/ci.yml) runs linting (ruff), type checking (mypy) and the full test suite on every supported Python version on Windows and Linux. It also builds the wheel and sdist, validates them with `twine check --strict`, installs each one into a clean environment with a plain `pip install` and starts the desktop interface with the `baba` command. |
 
 ## Installation
 
@@ -56,30 +56,40 @@ BABA reads CSV and other delimited text files (TSV, TXT), Excel workbooks (XLSX 
 pip install baba
 ```
 
-```bash
-pip install "baba[gui]"
-```
+This one command installs the complete Python library and the desktop application, with all their dependencies. There is no separate GUI installation step.
+
+### Launch the desktop GUI
 
 ```bash
-pip install "baba[all]"
+baba
 ```
 
-| Command | Installs |
-|---|---|
-| `pip install baba` | The library only. PySide6 is not installed and `import baba` never imports Qt. |
-| `pip install "baba[gui]"` | The library and the desktop interface (adds PySide6). |
-| `pip install "baba[all]"` | Every optional feature (currently the same as `gui`). |
+The alternative is:
+
+```bash
+python -m baba.gui
+```
+
+### Use the Python library
+
+```python
+import baba
+from baba import BABA
+```
+
+`import baba` does not load Qt, and Matplotlib is loaded only when you create a chart or a report, so scripts and notebooks start quickly.
 
 ### Dependencies
 
 | Package | Minimum version | Used for |
 |---|---|---|
-| pandas | 2.1 | data handling |
-| NumPy | 1.26 | numeric computation |
-| SciPy | 1.11 | statistics (skewness, kurtosis, Spearman correlation) |
+| pandas | 2.1 | data handling, Pearson and Spearman correlation |
+| NumPy | 1.26 | numeric computation, skewness and kurtosis |
 | openpyxl | 3.1 | reading and writing Excel workbooks |
-| Matplotlib | 3.8 | charts |
-| PySide6 (optional, `gui` extra) | 6.6 | desktop interface |
+| Matplotlib | 3.8 | charts in the Python API, the desktop GUI and the HTML report |
+| PySide6-Essentials | 6.6 | desktop interface (QtCore, QtGui, QtWidgets and QtSvg) |
+
+BABA depends on `PySide6-Essentials`, not the full `PySide6` package, because it uses only the essential Qt modules. If the full `PySide6` package is already installed, BABA uses it.
 
 ## Quick start
 
@@ -111,21 +121,15 @@ baba.generate_report("report.html")
 
 ## Desktop GUI
 
-Install the `gui` extra, then start the application:
+The desktop application is part of the standard installation. Start it with:
 
 ```bash
-pip install "baba[gui]"
+baba
 ```
 
-```bash
-baba-gui
-```
+or with `python -m baba.gui`. `baba data.csv` opens a file on start-up. The `baba-gui` command from earlier releases still works and starts the same application.
 
-```bash
-python -m baba.gui
-```
-
-`baba-gui data.csv` opens a file on start-up.
+On Linux the GUI needs a graphical desktop session. Without a display (for example on a server or over SSH without X forwarding) the `baba` command exits with an explanatory message; the Python library works normally there.
 
 ### Workflow
 
@@ -282,8 +286,8 @@ The peak memory of the whole Python process during this run was 278 MiB, of whic
 ## Architecture
 
 ```
-          Python API                       Desktop GUI (optional)
-     from baba import BABA            baba-gui / python -m baba.gui
+          Python API                        Desktop GUI
+     from baba import BABA            baba / python -m baba.gui
                \                                /
                 \                              /
                  +--------  baba.BABA  -------+     one shared engine
@@ -291,7 +295,7 @@ The peak memory of the whole Python process during this run was 278 MiB, of whic
    io  ->  eda  ->  quality  ->  cleaning  ->  validation  ->  reporting / export
 ```
 
-The GUI contains presentation code only. Every analysis, cleaning and export call goes through `baba.BABA`, so the same input and the same approved operations produce identical results in both interfaces (this is covered by a test).
+Both interfaces are included in the same standard installation. The GUI contains presentation code only. Every analysis, cleaning and export call goes through `baba.BABA`, so the same input and the same approved operations produce identical results in both interfaces (this is covered by a test).
 
 ```
 src/baba/
@@ -306,7 +310,7 @@ src/baba/
   reporting/     self-contained HTML report
   theme.py       the colour palette shared by the GUI, the charts and the report
   assets/        official logos and icon
-  gui/           optional PySide6 front-end
+  gui/           PySide6 desktop front-end
 ```
 
 ## Known limitations

@@ -47,4 +47,4 @@ class ExportError(BABAError):
 
 
 class GUIDependencyError(BABAError, ImportError):
-    """The optional GUI dependencies are not installed."""
+    """The desktop GUI cannot start: Qt (PySide6) is missing or unusable."""

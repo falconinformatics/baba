@@ -2,6 +2,35 @@
 
 All notable changes to BABA are recorded here.
 
+## 0.6.2 — pending (not yet released)
+
+### One installation for the library and the desktop GUI
+
+- `pip install baba` now installs the complete Python library **and** the desktop GUI. The
+  `gui` and `all` extras were removed; `pip install "baba[gui]"` still installs BABA but pip
+  warns that the extra no longer exists.
+- New primary GUI command **`baba`**. `baba-gui` is kept as an alias and `python -m baba.gui`
+  still works; all three call the same `baba.gui.main:main`.
+- On Linux without a graphical display, the GUI command now exits with an explanatory message
+  instead of letting Qt abort the process. The Python library is unaffected.
+
+### Smaller installation
+
+- The GUI depends on **`PySide6-Essentials`** instead of the full `PySide6` package. BABA uses
+  only QtCore, QtGui, QtWidgets and QtSvg, which are all in Essentials; the full package also
+  pulled in the Qt Addons, WebEngine and Pdf wheels, which BABA never used.
+- **SciPy is no longer a dependency.** Bias-corrected skewness and excess kurtosis are now
+  computed with NumPy using the same formulas and arithmetic as
+  `scipy.stats.skew(bias=False)` and `scipy.stats.kurtosis(fisher=True, bias=False)`
+  (identical to within 4.2e-14 relative difference across 217 test samples; regression tests
+  pin SciPy reference values). Spearman correlation already used pandas. SciPy remains in the
+  `dev` extra as a test reference only.
+
+### Faster import
+
+- `import baba` no longer imports Matplotlib; it is loaded the first time a chart or HTML report
+  is created. `import baba` still never imports Qt.
+
 ## 0.6.1 — first public release
 
 Release date: 11 December 2026.

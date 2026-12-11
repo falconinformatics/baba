@@ -53,8 +53,11 @@ def test_readme_has_no_prerelease_wording() -> None:
     lowered = README.lower()
     for phrase in ("beta", "not yet published", "once baba is published", "until then"):
         assert phrase not in lowered, phrase
-    for command in ("pip install baba", 'pip install "baba[gui]"', 'pip install "baba[all]"'):
-        assert command in README
+    assert "pip install baba" in README
+    # 0.6.2: one installation gives the library and the GUI; the old extras are gone.
+    for obsolete in ("baba[gui]", "baba[all]", "gui extra", "optional pyside6"):
+        assert obsolete not in lowered, obsolete
+    assert "\nbaba\n```" in README  # the primary GUI command is documented
 
 
 def test_readme_links_and_images_are_absolute() -> None:

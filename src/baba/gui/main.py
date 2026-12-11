@@ -1,4 +1,7 @@
-"""Console entry point for the desktop GUI (``baba-gui``)."""
+"""Console entry point for the desktop GUI.
+
+The ``baba`` and ``baba-gui`` commands and ``python -m baba.gui`` all call :func:`main`.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +11,7 @@ from collections.abc import Sequence
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="baba-gui", description="BABA desktop GUI")
+    parser = argparse.ArgumentParser(prog="baba", description="BABA desktop GUI")
     parser.add_argument("file", nargs="?", help="CSV or XLSX file to open on start-up")
     parser.add_argument(
         "--smoke-test",
@@ -18,9 +21,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     from baba.exceptions import GUIDependencyError
-    from baba.gui import require_gui
+    from baba.gui import require_display, require_gui
 
     try:
+        require_display()
         require_gui()
     except GUIDependencyError as exc:
         print(str(exc), file=sys.stderr)

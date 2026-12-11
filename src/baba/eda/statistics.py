@@ -12,7 +12,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy import stats as sstats
 
 from baba.config import DEFAULT_CONFIG, BABAConfig
 
@@ -41,6 +40,65 @@ def arithmetic_overflows(values: np.ndarray) -> bool:
         total = float(np.sum(np.abs(values)))
         square = float(np.sum(np.square(values - values.mean())))
     return not (np.isfinite(spread) and np.isfinite(total) and np.isfinite(square))
+
+
+def _central_moments(
+    values: np.ndarray,
+) -> tuple[np.float64, np.float64, np.float64, np.float64]:
+    """Mean and the 2nd, 3rd and 4th central moments (population, divisor n).
+
+    The arithmetic follows ``scipy.stats`` (deviations from the mean, cubed as
+    ``d**2 * d`` and raised to the 4th power as ``(d**2)**2``) so the shape
+    statistics below agree with SciPy to floating-point rounding. NumPy
+    scalars are kept (not Python floats) so overflow and underflow give
+    ``inf``/``nan`` instead of raising.
+    """
+    mean = values.mean()
+    dev = values - mean
+    dev2 = dev**2
+    return (
+        np.float64(mean),
+        np.float64(dev2.mean()),
+        np.float64((dev2 * dev).mean()),
+        np.float64((dev2**2).mean()),
+    )
+
+
+def _zero_variance(m2: np.float64, mean: np.float64) -> bool:
+    """SciPy's test for a variance lost to rounding (treated as a constant sample)."""
+    return bool(m2 <= (np.finfo(np.float64).eps * mean) ** 2)
+
+
+def sample_skewness(values: np.ndarray) -> float:
+    """Bias-corrected sample skewness (adjusted Fisher-Pearson G1).
+
+    Equivalent to ``scipy.stats.skew(values, bias=False)``:
+    ``sqrt(n(n-1)) / (n-2) * m3 / m2**1.5``. Returns ``nan`` for fewer than 3
+    values or (numerically) zero variance.
+    """
+    n = values.size
+    if n < 3:
+        return float("nan")
+    mean, m2, m3, _ = _central_moments(values)
+    if _zero_variance(m2, mean):
+        return float("nan")
+    return float(np.sqrt((n - 1.0) * n) / (n - 2.0) * m3 / m2**1.5)
+
+
+def sample_excess_kurtosis(values: np.ndarray) -> float:
+    """Bias-corrected excess kurtosis (Fisher definition, G2).
+
+    Equivalent to ``scipy.stats.kurtosis(values, fisher=True, bias=False)``:
+    ``((n**2-1) * m4/m2**2 - 3(n-1)**2) / ((n-2)(n-3))``. Returns ``nan`` for
+    fewer than 4 values or (numerically) zero variance.
+    """
+    n = values.size
+    if n < 4:
+        return float("nan")
+    mean, m2, _, m4 = _central_moments(values)
+    if _zero_variance(m2, mean):
+        return float("nan")
+    return float(1.0 / (n - 2) / (n - 3) * ((n**2 - 1.0) * m4 / m2**2.0 - 3 * (n - 1) ** 2.0))
 
 
 def _num(value: Any) -> float | None:
@@ -137,11 +195,11 @@ def _fill_numeric(result: NumericStats, values: np.ndarray, n: int, config: BABA
         result.notes.append("Constant column: shape statistics are undefined.")
         return
     if n >= config.min_obs_skew:
-        result.skewness = _num(sstats.skew(values, bias=False))
+        result.skewness = _num(sample_skewness(values))
     else:
         result.notes.append(f"Skewness needs at least {config.min_obs_skew} observations.")
     if n >= config.min_obs_kurtosis:
-        result.kurtosis = _num(sstats.kurtosis(values, fisher=True, bias=False))
+        result.kurtosis = _num(sample_excess_kurtosis(values))
     else:
         result.notes.append(f"Kurtosis needs at least {config.min_obs_kurtosis} observations.")
 

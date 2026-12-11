@@ -41,22 +41,44 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest -q
 
-  core-without-gui:
-    # The library and its non-GUI tests must work without PySide6 installed.
+  headless-core:
+    # On a machine without a display the library must work and the GUI command must
+    # exit with an explanatory message (Qt itself would abort the process).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install . pytest
-      - run: python -c "import importlib.util as u; assert u.find_spec('PySide6') is None"
-      - run: pytest -q -m "not gui"
+      - name: Qt system libraries
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
+      - run: pip install . pytest scipy
+      - name: Library tests without a display
+        run: |
+          unset DISPLAY WAYLAND_DISPLAY QT_QPA_PLATFORM
+          pytest -q -m "not gui" --ignore=tests/gui
+      - name: GUI command without a display explains the problem
+        run: |
+          unset DISPLAY WAYLAND_DISPLAY QT_QPA_PLATFORM
+          set +e
+          baba --smoke-test 2> err.txt
+          code=$?
+          set -e
+          cat err.txt
+          test "$code" -eq 2
+          grep -q "graphical display" err.txt
 
   package:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     env:
       QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -69,24 +91,28 @@ jobs:
         run: |
           python -m zipfile -l dist/*.whl | grep -E "baba/assets/baba-logo.(svg|png)"
           python -m zipfile -l dist/*.whl | grep -E "baba/gui/resources/style.qss"
+          python -m zipfile -l dist/*.whl | grep -E "baba/gui/resources/check.svg"
+          python -m zipfile -l dist/*.whl | grep -E "licenses/LICENSE"
+          ! python -m zipfile -l dist/*.whl | grep -E "__pycache__|\.pyc|tests/"
           tar -tzf dist/*.tar.gz | grep -E "branding/exported/baba-logo.png"
-      - name: Core install (wheel) works without PySide6
-        run: |
-          python -m venv /tmp/core
-          /tmp/core/bin/pip install dist/*.whl
-          /tmp/core/bin/python -c "import baba, sys; assert 'PySide6' not in sys.modules; print(baba.__version__)"
-          /tmp/core/bin/python -c "import pandas as pd, baba; b = baba.BABA(data=pd.DataFrame({'a': [1, 2, None, 4]})); b.clean(); assert b.validate().passed"
+          ! tar -tzf dist/*.tar.gz | grep -E "__pycache__|\.pyc$"
       - name: Qt system libraries
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
-      - name: GUI install (wheel + gui extra) starts
+      - name: Plain install of the wheel and of the sdist gives the library and the GUI
         run: |
-          python -m venv /tmp/gui
-          WHEEL=$(ls dist/*.whl)
-          /tmp/gui/bin/pip install "${WHEEL}[gui]"
-          /tmp/gui/bin/baba-gui --smoke-test
-          /tmp/gui/bin/python -m baba.gui --smoke-test
-      - name: Source distribution installs
-        run: |
-          python -m venv /tmp/sdist
-          /tmp/sdist/bin/pip install dist/*.tar.gz
-          /tmp/sdist/bin/python -c "import baba; print(baba.__version__)"
+          for artifact in dist/*.whl dist/*.tar.gz; do
+            echo "::group::$artifact"
+            rm -rf venv-check
+            python -m venv venv-check
+            if [ "$RUNNER_OS" = "Windows" ]; then bin=venv-check/Scripts; else bin=venv-check/bin; fi
+            "$bin/python" -m pip install "$artifact"
+            "$bin/python" -m pip check
+            "$bin/python" -c "import importlib.metadata as m; names = {d.metadata['Name'].lower().replace('_', '-') for d in m.distributions()}; assert 'pyside6-essentials' in names, names; assert not {'pyside6', 'pyside6-addons', 'scipy'} & names, names"
+            "$bin/python" -c "import sys, baba; from baba import BABA; assert not any(n.startswith(('PySide6', 'matplotlib')) for n in sys.modules); print(baba.__version__)"
+            "$bin/python" -c "import pandas as pd, baba; b = baba.BABA(data=pd.DataFrame({'a': [1, 2, None, 4, 9]})); b.clean(); assert b.validate().passed; b.plot('histogram', 'a').savefig('a.png'); b.generate_report('r.html')"
+            "$bin/baba" --smoke-test
+            "$bin/baba-gui" --smoke-test
+            "$bin/python" -m baba.gui --smoke-test
+            echo "::endgroup::"
+          done

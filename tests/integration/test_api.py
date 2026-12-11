@@ -13,14 +13,16 @@ import baba as baba_pkg
 from baba import BABA, BABAError, CleaningPlan, ColumnNotFoundError
 
 
-def test_core_import_does_not_load_qt() -> None:
+def test_core_import_does_not_load_qt_or_matplotlib() -> None:
     code = (
         "import sys, baba; from baba import BABA; "
-        "assert not any(m.startswith('PySide6') for m in sys.modules), 'Qt imported'"
+        "assert not any(m.startswith('PySide6') for m in sys.modules), 'Qt imported'; "
+        "assert 'matplotlib' not in sys.modules, 'matplotlib imported'; "
+        "assert 'scipy' not in sys.modules, 'scipy imported'"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
     assert hasattr(baba_pkg, "__version__")
-    assert baba_pkg.__version__ == "0.6.1"
+    assert baba_pkg.__version__ == "0.6.2"
 
 
 def test_constructor_validation(messy_df: pd.DataFrame, messy_csv: Path) -> None:

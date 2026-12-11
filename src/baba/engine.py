@@ -10,16 +10,14 @@ import os
 import threading
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 import pandas as pd
-from matplotlib.figure import Figure
 
 from baba.cleaning import CleaningPlan, CleaningResult, execute_plan, recommend_cleaning
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.dataset import DatasetState
 from baba.eda import EDAResult
-from baba.eda import visualization as viz
 from baba.eda.correlation import CorrelationMethod, CorrelationResult, correlation_analysis
 from baba.eda.inference import ColumnTypeInfo, infer_types
 from baba.eda.missing import MissingValueReport, missing_value_analysis
@@ -31,8 +29,13 @@ from baba.history.operations import CleaningHistory
 from baba.io.exporter import ExportResult, export_dataframe, export_text
 from baba.io.reader import SourceInfo, load_dataset
 from baba.quality.checks import QualityReport, run_quality_checks
-from baba.reporting.html_report import build_report
 from baba.validation.checks import ValidationReport, validate_cleaning
+
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
+
+# Matplotlib (charts and the HTML report) is imported on first use, not by
+# ``import baba``: it is the slowest import in the package.
 
 Which = Literal["current", "original"]
 PlotKind = Literal[
@@ -295,6 +298,8 @@ class BABA:
     ) -> Figure:
         """Create a matplotlib Figure: histogram, boxplot, bar, scatter, correlation,
         missing or missing_matrix."""
+        from baba.eda import visualization as viz  # noqa: PLC0415  (matplotlib on demand)
+
         df = self._frame(which)
         if kind in ("histogram", "boxplot", "bar", "scatter"):
             needed = [c for c in (column, y if kind == "scatter" else None) if c is not None]
@@ -369,6 +374,8 @@ class BABA:
             if self._state.source.path
             else "BABA report"
         )
+        from baba.reporting.html_report import build_report  # noqa: PLC0415  (matplotlib)
+
         html = build_report(self, title=report_title, include_charts=include_charts)
         return export_text(html, path, protected=self._protected(), overwrite=overwrite)
 
