@@ -3,12 +3,22 @@
 Files are written to a temporary file in the target directory and moved into
 place only after a successful write, so a failure never leaves a truncated
 output. The dataset's own source file is protected from being overwritten.
+
+Spreadsheet formula injection: text that a spreadsheet program would run as a
+formula (it starts with ``=``, ``+``, ``-`` or ``@``, or with a tab or carriage
+return) is neutralised on export. CSV text gets a leading apostrophe; in XLSX the
+value is stored unchanged as an explicit string with the "quote prefix" cell
+style. Numbers (including negative ones) and dates are never touched. Disable
+this with ``protect_formulas=False`` only for data you trust.
 """
 
 from __future__ import annotations
 
 import os
+import re
+import stat
 import tempfile
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,7 +26,7 @@ from typing import Any
 
 import pandas as pd
 
-from baba.exceptions import ExportError
+from baba.exceptions import BABAError, ExportError
 
 EXCEL_MAX_ROWS = 1_048_576
 EXCEL_MAX_COLUMNS = 16_384
@@ -89,6 +99,24 @@ def _file_mode(target: Path) -> int:
         return 0o666 & ~_UMASK
 
 
+def _remove_temp(tmp: Path) -> None:
+    """Delete the temporary file, even when it inherited a read-only mode from the target.
+
+    A read-only target gives the temporary file the same mode, and Windows refuses to
+    delete a read-only file. Cleaning up must never replace the real error with another.
+    """
+    try:
+        tmp.unlink(missing_ok=True)
+    except PermissionError:
+        try:
+            os.chmod(tmp, stat.S_IREAD | stat.S_IWRITE)
+            tmp.unlink(missing_ok=True)
+        except OSError:  # pragma: no cover - nothing more can be done
+            pass
+    except OSError:  # pragma: no cover
+        pass
+
+
 def _atomic_write(target: Path, writer: Callable[[Path], object]) -> None:
     suffix = target.suffix
     try:
@@ -103,15 +131,139 @@ def _atomic_write(target: Path, writer: Callable[[Path], object]) -> None:
         # permissions an ordinary new (or the replaced) file would have.
         os.chmod(tmp, _file_mode(target))
         os.replace(tmp, target)
+    except BABAError:
+        raise
     except PermissionError as exc:
         raise ExportError(
             f"Permission denied writing {target}. Is the file open in another program?"
         ) from exc
     except OSError as exc:
         raise ExportError(f"Could not write {target}: {exc}") from exc
+    except Exception as exc:  # e.g. openpyxl rejecting a value; never leak cell contents
+        raise ExportError(
+            f"Could not write {target.name}: {type(exc).__name__}. The data may contain "
+            "control characters that the format cannot store; run the 'Remove invisible "
+            "characters' cleaning operation first."
+        ) from exc
     finally:
-        if tmp.exists():
-            tmp.unlink(missing_ok=True)
+        _remove_temp(tmp)
+
+
+# ---------------------------------------------------------------------------
+# Spreadsheet formula protection
+# ---------------------------------------------------------------------------
+
+_FORMULA_STARTS = "=+-@"
+#: Characters that may precede a formula without stopping it from being one are
+#: skipped by Unicode category rather than from a fixed list: whitespace and
+#: separators (Z*), and control, format (zero-width, bidi, byte-order mark) and other
+#: invisible characters (C*). This is deliberately wider than what spreadsheets
+#: ignore, so a lookalike prefix can not slip a formula past the check.
+_PLAIN_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
+QUOTE_PREFIX = "'"
+
+
+def _skip_invisible_prefix(value: str) -> str:
+    """``value`` without its leading whitespace, separator and invisible characters."""
+    for position, char in enumerate(value):
+        if not (char.isspace() or unicodedata.category(char)[0] in "CZ"):
+            return value[position:]
+    return ""
+
+
+def is_formula_risk(value: object) -> bool:
+    """Whether a spreadsheet could run ``value`` as a formula.
+
+    Only text can be a formula. A plain number written as text (``"-5"``,
+    ``"+3.2"``, ``"-1e5"``) is not treated as a risk, so legitimate negative
+    values are not altered.
+    """
+    if not isinstance(value, str) or not value:
+        return False
+    if value[0] in "\t\r":
+        return True
+    stripped = _skip_invisible_prefix(value)
+    if not stripped or stripped[0] not in _FORMULA_STARTS:
+        return False
+    return _PLAIN_NUMBER.fullmatch(stripped.rstrip()) is None
+
+
+def _risky_mask(series: pd.Series) -> pd.Series:
+    if not (
+        series.dtype == object
+        or isinstance(series.dtype, (pd.StringDtype, pd.CategoricalDtype))
+        or pd.api.types.is_string_dtype(series.dtype)
+    ):
+        return pd.Series(False, index=series.index)
+    values = series.astype(object)
+    return pd.Series(values.map(is_formula_risk).to_numpy(dtype=bool), index=series.index)
+
+
+def _protect_frame(df: pd.DataFrame, index: bool) -> tuple[pd.DataFrame, int, int]:
+    """Prefix risky text cells, headers and (optionally) index labels with an apostrophe.
+
+    Returns the frame to write (``df`` itself when nothing needed to change), the
+    number of cells changed and the number of headers/labels changed.
+    """
+    out = df
+    cells = 0
+    for position in range(df.shape[1]):
+        series = df.iloc[:, position]
+        mask = _risky_mask(series)
+        count = int(mask.sum())
+        if not count:
+            continue
+        if out is df:
+            out = df.copy()
+        fixed = series.astype(object).copy()
+        fixed[mask.to_numpy()] = fixed[mask.to_numpy()].map(lambda v: QUOTE_PREFIX + v)
+        out.isetitem(position, fixed)
+        cells += count
+    labels = 0
+    names = [QUOTE_PREFIX + c if is_formula_risk(c) else c for c in df.columns]
+    changed = sum(1 for a, b in zip(df.columns, names, strict=True) if a != b)
+    if changed:
+        if out is df:
+            out = df.copy()
+        out.columns = pd.Index(names)
+        labels += changed
+    if index and not isinstance(df.index, pd.MultiIndex):
+        flags = [is_formula_risk(v) for v in df.index]
+        if any(flags):
+            if out is df:
+                out = df.copy()
+            out.index = pd.Index(
+                [QUOTE_PREFIX + v if m else v for v, m in zip(df.index, flags, strict=True)]
+            )
+            labels += sum(flags)
+    return out, cells, labels
+
+
+def _risky_positions(df: pd.DataFrame, index: bool) -> list[tuple[int, int]]:
+    """Zero-based (row, column) positions of risky cells; row 0 is the header row."""
+    offset = 1 if index and not isinstance(df.index, pd.MultiIndex) else 0
+    found: list[tuple[int, int]] = []
+    for position, col in enumerate(df.columns):
+        if is_formula_risk(col):
+            found.append((0, position + offset))
+        mask = _risky_mask(df.iloc[:, position]).to_numpy()
+        found.extend((int(row) + 1, position + offset) for row in mask.nonzero()[0])
+    if offset:
+        found.extend((row + 1, 0) for row, v in enumerate(df.index) if is_formula_risk(v))
+    return found
+
+
+def _protection_note(cells: int, labels: int) -> str:
+    parts = []
+    if cells:
+        parts.append(f"{cells} text cell(s)")
+    if labels:
+        parts.append(f"{labels} column header(s)/row label(s)")
+    return (
+        " and ".join(parts)
+        + " started with =, +, - or @ (or a tab or carriage return) and were protected so "
+        "spreadsheet programs treat them as text. Pass protect_formulas=False to disable."
+    )
 
 
 def _excel_ready(df: pd.DataFrame, warnings: list[str]) -> pd.DataFrame:
@@ -140,20 +292,49 @@ def export_dataframe(
     overwrite: bool = True,
     index: bool = False,
     sheet_name: str = "cleaned_data",
+    protect_formulas: bool = True,
 ) -> ExportResult:
-    """Export ``df`` to CSV or XLSX (chosen by ``file_format`` or the extension)."""
+    """Export ``df`` to CSV or XLSX (chosen by ``file_format`` or the extension).
+
+    With ``protect_formulas=True`` (the default) text that a spreadsheet program
+    could run as a formula is neutralised, see the module documentation. Numbers
+    and dates are written unchanged.
+    """
     target = resolve_output_path(path, protected=protected, overwrite=overwrite)
     fmt = (file_format or target.suffix.lstrip(".")).lower()
     warnings: list[str] = []
     if fmt == "csv":
-        _atomic_write(target, lambda p: df.to_csv(p, index=index, encoding="utf-8"))
+        frame = df
+        if protect_formulas:
+            frame, cells, labels = _protect_frame(df, index)
+            if cells or labels:
+                warnings.append(_protection_note(cells, labels))
+        _atomic_write(target, lambda p: frame.to_csv(p, index=index, encoding="utf-8"))
     elif fmt in ("xlsx", "excel"):
         fmt = "xlsx"
+        if not isinstance(sheet_name, str) or not sheet_name.strip():
+            raise ExportError("sheet_name must be a non-empty string.")
+        if re.search(r"[\[\]:*?/\\]", sheet_name):
+            raise ExportError("sheet_name must not contain any of these characters: [ ] : * ? / \\")
         ready = _excel_ready(df, warnings)
-        _atomic_write(
-            target,
-            lambda p: ready.to_excel(p, index=index, sheet_name=sheet_name[:31], engine="openpyxl"),
-        )
+        positions = _risky_positions(ready, index) if protect_formulas else []
+        if positions:
+            cells = sum(1 for row, _ in positions if row)
+            warnings.append(_protection_note(cells, len(positions) - cells))
+        sheet = sheet_name[:31]
+
+        def write(p: Path) -> None:
+            with pd.ExcelWriter(p, engine="openpyxl") as writer:
+                ready.to_excel(writer, index=index, sheet_name=sheet)
+                worksheet = writer.sheets[sheet]
+                for row, column in positions:
+                    # Store the value unchanged as a string (never a formula) and show it
+                    # as text in Excel via the quote-prefix style.
+                    cell = worksheet.cell(row=row + 1, column=column + 1)
+                    cell.data_type = "s"
+                    cell.quotePrefix = True
+
+        _atomic_write(target, write)
     else:
         raise ExportError(f"Unsupported export format {fmt!r}; use .csv or .xlsx.")
     return ExportResult(str(target), fmt, len(df), df.shape[1], warnings)

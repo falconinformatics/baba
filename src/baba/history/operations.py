@@ -6,7 +6,6 @@ the dataset are never copied into the history.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -14,8 +13,15 @@ from typing import Any
 
 import pandas as pd
 
+from baba import _json
+
+#: The operation ran and changed the data.
 SUCCESS = "success"
+#: The operation raised an error; the data is exactly as it was before it.
 FAILED = "failed"
+#: The operation ran without error but found nothing to change (a no-op). It is
+#: not reported as a success: nothing was cleaned.
+SKIPPED = "skipped"
 
 
 @dataclass
@@ -43,7 +49,9 @@ class OperationRecord:
     timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        data["params"] = _json.to_jsonable(self.params)
+        return data
 
     def to_row(self) -> dict[str, Any]:
         """Flat representation used for ``cleaning_log.csv``."""
@@ -55,7 +63,7 @@ class OperationRecord:
             "category": self.category,
             "status": self.status,
             "columns": "; ".join(self.columns),
-            "parameters": json.dumps(_summarise_params(self.params), default=str),
+            "parameters": _json.dumps(_summarise_params(self.params)),
             "rows_before": self.rows_before,
             "rows_after": self.rows_after,
             "columns_before": self.columns_before,

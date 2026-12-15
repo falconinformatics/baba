@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import itertools
 import json
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
 import pandas as pd
 
+from baba import _json
 from baba.cleaning.base import SAFE, get_operation
-from baba.exceptions import CleaningError
+from baba.exceptions import CleaningError, ColumnNotFoundError, OperationNotFoundError
 
 _counter = itertools.count(1)
 
@@ -74,9 +75,36 @@ class CleaningOperation:
         self.approved = False
         return self
 
-    def validate(self) -> None:
-        """Raise :class:`CleaningError` if the operation is incompletely configured."""
+    def validate_parameters(self) -> None:
+        """Raise :class:`CleaningError` for unknown parameter names, bad column lists or values
+        outside an operation's allowed choices. Needs no data."""
         spec = get_operation(self.operation)
+        if not all(isinstance(c, str) for c in self.columns):
+            raise CleaningError(
+                f"{self.operation} ({self.op_id}): columns must be a list of column names (text)."
+            )
+        unknown = sorted(set(self.params) - set(spec.parameter_names))
+        if unknown:
+            allowed = ", ".join(spec.parameter_names) or "none"
+            raise CleaningError(
+                f"{self.operation} ({self.op_id}) has no parameter(s) {', '.join(unknown)}. "
+                f"Allowed parameters: {allowed}."
+            )
+        for name, allowed_values in spec.choices.items():
+            if name in self.params and self.params[name] not in allowed_values:
+                raise CleaningError(
+                    f"{self.operation} ({self.op_id}): {name} must be one of "
+                    f"{', '.join(map(repr, allowed_values))}."
+                )
+
+    def validate(self, available_columns: Iterable[str] | None = None) -> None:
+        """Raise :class:`CleaningError` if the operation is incompletely or wrongly configured.
+
+        With ``available_columns`` the operation's columns must also exist there
+        (:class:`~baba.exceptions.ColumnNotFoundError` otherwise).
+        """
+        spec = get_operation(self.operation)
+        self.validate_parameters()
         if spec.requires_columns and not self.columns:
             raise CleaningError(f"{self.operation} ({self.op_id}) needs at least one column.")
         missing = [p for p in spec.required_params if self.params.get(p) is None]
@@ -84,6 +112,11 @@ class CleaningOperation:
             raise CleaningError(
                 f"{self.operation} ({self.op_id}) is missing parameter(s): {', '.join(missing)}"
             )
+        if available_columns is not None:
+            present = set(available_columns)
+            absent = [c for c in self.columns if c not in present]
+            if absent:
+                raise ColumnNotFoundError(absent)
 
     def describe(self) -> str:
         target = f" on {', '.join(self.columns)}" if self.columns else ""
@@ -100,7 +133,7 @@ class CleaningOperation:
             "label": self.label,
             "category": self.category,
             "columns": list(self.columns),
-            "params": dict(self.params),
+            "params": _json.to_jsonable(self.params),
             "approved": bool(self.approved),
             "issue": self.issue,
             "rationale": self.rationale,
@@ -121,9 +154,17 @@ class CleaningOperation:
             "approved",
             "op_id",
         }
+        if not isinstance(data, dict):
+            raise CleaningError(f"An operation must be a dict, got {type(data).__name__}.")
         unknown = set(data) - allowed - {"label", "category"}
         if unknown:
             raise CleaningError(f"Unknown operation field(s): {', '.join(sorted(unknown))}")
+        if "operation" not in data:
+            raise CleaningError("An operation needs an 'operation' name.")
+        if not isinstance(data.get("columns", []) or [], (list, tuple)) or not isinstance(
+            data.get("params", {}) or {}, dict
+        ):
+            raise CleaningError("An operation's 'columns' must be a list and 'params' a dict.")
         return cls(**{k: v for k, v in data.items() if k in allowed})
 
 
@@ -144,7 +185,7 @@ class CleaningPlan:
         for op in self.operations:
             if op.op_id == op_id:
                 return op
-        raise KeyError(op_id)
+        raise OperationNotFoundError(f"No operation with id {op_id!r} in this plan.")
 
     def add(
         self,
@@ -155,10 +196,28 @@ class CleaningPlan:
         **params: Any,
     ) -> CleaningOperation:
         """Append an operation; ``approved`` defaults to True only for safe operations."""
+        if columns is not None and not isinstance(columns, (str, list, tuple)):
+            raise CleaningError(
+                f"columns must be a column name or a list of names, got {type(columns).__name__}."
+            )
         cols = [columns] if isinstance(columns, str) else list(columns or [])
         op = CleaningOperation(operation=operation, columns=cols, params=params, approved=approved)
+        op.validate_parameters()
         self.operations.append(op)
         return op
+
+    def validate(self, available_columns: Iterable[str] | None = None) -> None:
+        """Check every *approved* operation before anything runs.
+
+        Raises :class:`CleaningError` (or :class:`~baba.exceptions.ColumnNotFoundError`)
+        for the first operation that is incompletely configured, has unknown or
+        invalid parameters, or names a column that is not in ``available_columns``.
+        Operations that are not approved are not run, so they are not checked.
+        """
+        columns = None if available_columns is None else [str(c) for c in available_columns]
+        for op in self.operations:
+            if op.approved:
+                op.validate(columns)
 
     def remove(self, op_id: str) -> None:
         self.operations = [op for op in self.operations if op.op_id != op_id]
@@ -236,15 +295,24 @@ class CleaningPlan:
         return {"operations": [op.to_dict() for op in self.operations], "notes": list(self.notes)}
 
     def to_json(self) -> str:
-        return json.dumps(self.to_dict(), indent=2, default=str)
+        return _json.dumps(self.to_dict(), indent=2)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CleaningPlan:
+        if not isinstance(data, dict):
+            raise CleaningError(f"A plan must be a dict, got {type(data).__name__}.")
+        operations = data.get("operations", [])
+        if not isinstance(operations, list):
+            raise CleaningError("A plan's 'operations' must be a list.")
         return cls(
-            [CleaningOperation.from_dict(op) for op in data.get("operations", [])],
+            [CleaningOperation.from_dict(op) for op in operations],
             list(data.get("notes", [])),
         )
 
     @classmethod
     def from_json(cls, text: str) -> CleaningPlan:
-        return cls.from_dict(json.loads(text))
+        try:
+            data = json.loads(text)
+        except (TypeError, ValueError) as exc:
+            raise CleaningError(f"The plan is not valid JSON: {exc}") from exc
+        return cls.from_dict(data)

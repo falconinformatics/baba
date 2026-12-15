@@ -110,13 +110,27 @@ local file resolves the same dependencies as `pip install baba` from PyPI.
 
 1. Set the version in `src/baba/_version.py` and `LATEST_UPDATE` in `src/baba/_about.py`.
 2. Move the changelog entry from "pending" to the publication date.
-3. Make sure every quality command passes and CI is green on `main`. The README images
+3. Make sure every quality command passes and CI is green on `main`, including the
+   minimum-dependencies job. The README images
    load from `https://raw.githubusercontent.com/falconinformatics/baba/main/...`, so
-   `branding/exported/` must be on `main` before publishing, or the logo will not show on PyPI.
+   `branding/exported/` (logo) and `docs/images/` (GUI screenshots) must be on `main` before
+   publishing, or the images will not show on PyPI. Screenshots are captured from the real
+   application (`QWidget.grab()` on the running `MainWindow`), never mocked up.
 4. Build from a clean checkout (`rm -rf dist build src/*.egg-info`, then `python -m build`),
    run `twine check --strict dist/*` and the clean-environment checks above.
-5. Upload with `twine upload dist/*` using a PyPI API token. CI never publishes.
-   Only maintainers authorised by Falcon Informatics publish releases.
+5. Tag the release commit on `main` and push the tag, for example
+   `git tag -a v0.6.9 -m "Baba v0.6.9"` then `git push origin v0.6.9`. Pushing a tag that
+   starts with `v` runs the **Publish to PyPI** workflow
+   (`.github/workflows/publish.yml`), which publishes automatically with PyPI Trusted
+   Publishing (no API token). The workflow checks that the tag equals
+   `v` + `baba._version.__version__`, that the checked-out commit is the tagged commit and
+   that the build contains exactly the wheel and the sdist, runs `twine check --strict`, runs
+   ruff, mypy and the whole test suite on the tagged commit (Linux, Python 3.12), and only
+   if all of that passes publishes through the `pypi` environment. Only maintainers authorised by Falcon
+   Informatics push release tags.
+6. A version that is on PyPI can never be replaced. If a release has a problem, fix it in a
+   new version. If a run fails before the upload (for example a temporary outage), re-run
+   the failed run from the Actions tab; do not create a second workflow or upload by hand.
 
 ## Contributing
 

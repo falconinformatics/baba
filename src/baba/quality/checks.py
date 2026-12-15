@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from baba._unicode import ANY_INVISIBLE_RE
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.inference import (
     CATEGORICAL,
@@ -60,8 +61,7 @@ PLACEHOLDER_TOKENS = frozenset(
     }
 )
 NUMERIC_SENTINELS = (-999999, -99999, -9999, -999, 999, 9999, 99999, 999999)
-INVISIBLE_CHARS = "\u200b‌‍⁠﻿ "
-_INVISIBLE_RE = re.compile(f"[{INVISIBLE_CHARS}]")
+_INVISIBLE_RE = ANY_INVISIBLE_RE
 _NON_WORD_RE = re.compile(r"[\W_]+")
 
 
@@ -288,13 +288,14 @@ def check_invisible_characters(ctx: CheckContext) -> list[QualityIssue]:
         QualityIssue(
             check="invisible_characters",
             title="Invisible or non-breaking space characters",
-            description=f"{count} value(s) contain zero-width characters or non-breaking "
-            "spaces, which look identical to normal text but compare differently.",
+            description=f"{count} value(s) contain zero-width or other invisible characters, "
+            "control characters or special spaces (such as non-breaking spaces), which look "
+            "identical to normal text but compare differently.",
             columns=cols,
             affected_count=count,
             severity=LOW,
-            recommendation="Remove zero-width characters and replace non-breaking spaces "
-            "with normal spaces.",
+            recommendation="Remove invisible and control characters and replace special "
+            "spaces with normal spaces.",
             operation="normalize_unicode_spaces",
             safe_to_automate=True,
         )

@@ -17,7 +17,7 @@ from baba.cleaning.base import (
     require,
     rows_removed_outcome,
 )
-from baba.config import DEFAULT_CONFIG
+from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.inference import BOOLEAN_TOKENS, probe_dates, string_values
 from baba.eda.outliers import outlier_bounds
 from baba.exceptions import CleaningError
@@ -105,6 +105,7 @@ def _verify_type(df: pd.DataFrame, columns: list[str], params: dict[str, Any]) -
     },
     required_params=("target",),
     verify=_verify_type,
+    choices={"target": TARGET_TYPES, "errors": ("raise", "coerce")},
 )
 def convert_type(
     df: pd.DataFrame,
@@ -163,9 +164,14 @@ def _verify_dates(df: pd.DataFrame, columns: list[str], _: dict[str, Any]) -> li
     requires_columns=True,
     defaults={"format": None, "errors": "raise"},
     verify=_verify_dates,
+    choices={"errors": ("raise", "coerce")},
 )
 def parse_dates(
-    df: pd.DataFrame, columns: list[str], format: str | None = None, errors: str = "raise"
+    df: pd.DataFrame,
+    columns: list[str],
+    format: str | None = None,
+    errors: str = "raise",
+    config: BABAConfig | None = None,
 ) -> OperationOutcome:
     require(errors in ("raise", "coerce"), "errors must be 'raise' or 'coerce'.")
     cols = check_columns(df, columns)
@@ -177,7 +183,9 @@ def parse_dates(
             continue
         fmt = format
         if fmt is None:
-            info = probe_dates(string_values(series), DEFAULT_CONFIG.date_text_threshold)
+            info = probe_dates(
+                string_values(series), (config or DEFAULT_CONFIG).date_text_threshold
+            )
             if info is None or info.ambiguous or info.format is None:
                 raise CleaningError(
                     f"The date format of {col!r} is ambiguous or unknown; pass format=... "
@@ -204,9 +212,14 @@ OUTLIER_ACTIONS = ("clip", "set_missing", "remove_rows")
     description="Clip, blank or remove values outside IQR or z-score bounds.",
     requires_columns=True,
     defaults={"method": "iqr", "action": "clip"},
+    choices={"method": ("iqr", "zscore"), "action": OUTLIER_ACTIONS},
 )
 def treat_outliers(
-    df: pd.DataFrame, columns: list[str], method: str = "iqr", action: str = "clip"
+    df: pd.DataFrame,
+    columns: list[str],
+    method: str = "iqr",
+    action: str = "clip",
+    config: BABAConfig | None = None,
 ) -> OperationOutcome:
     require(method in ("iqr", "zscore"), "method must be 'iqr' or 'zscore'.")
     require(action in OUTLIER_ACTIONS, f"action must be one of {', '.join(OUTLIER_ACTIONS)}")
@@ -221,7 +234,7 @@ def treat_outliers(
             f"Column {col!r} is not numeric.",
         )
         values = series.astype("float64")
-        bounds = outlier_bounds(values.dropna(), method, DEFAULT_CONFIG)  # type: ignore[arg-type]
+        bounds = outlier_bounds(values.dropna(), method, config or DEFAULT_CONFIG)  # type: ignore[arg-type]
         if isinstance(bounds, str):
             warnings.append(f"{col!r} skipped: {bounds}.")
             continue

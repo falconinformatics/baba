@@ -2,6 +2,128 @@
 
 All notable changes to Baba are recorded here.
 
+## 0.6.9
+
+Release date: 15 December 2026.
+
+An engineering audit, security hardening and compatibility release. No analysis result changes
+and the public API is unchanged except for additions; there are no breaking changes for
+programs that use Baba correctly (see "Behaviour changes" for the three visible differences).
+
+### Security
+
+- **Spreadsheet formula injection.** CSV and XLSX exports (and the cleaning log) neutralise
+  text that Excel and other spreadsheet programs would run as a formula: text starting with
+  `=`, `+`, `-` or `@`, or with a tab or carriage return (also after leading spaces, other
+  Unicode whitespace or separators, or invisible, bidirectional-control and control characters), in cell values, column headers and row labels. CSV gets a leading apostrophe;
+  XLSX keeps the value unchanged as an explicit string with the quote-prefix style. Numbers
+  (including negative ones), dates and numbers written as text such as `"-5"` are never
+  altered. Previously `=1+1` was written as a live formula in XLSX and as raw text in CSV.
+  New option `protect_formulas=True` on `export()` and `export_cleaning_log()` (and
+  `export_dataframe`) turns this off for trusted data.
+- **HTML report.** Verified and covered by tests: column names, values and the title are
+  escaped, and the report contains no scripts or external resources (script tags, event
+  handlers and SVG payloads are shown as text).
+- **ZIP bombs.** XLSX workbooks are checked before they are read: more than 4 GB unpacked, more
+  than 10,000 parts or a part compressed more than 250 times is refused with `DataLoadError`.
+- **No dataset values in stored errors.** Error text taken from pandas, NumPy or openpyxl is
+  scrubbed (quoted text replaced, length limited) before it is recorded in the cleaning
+  history, the cleaning log or the report. Export errors never quote data.
+- **Desktop GUI.** Labels and message boxes that display column names, file names or messages
+  derived from the data show plain text, so markup in a column name is never interpreted.
+- Invisible-character cleaning and detection now cover bidirectional controls ("Trojan
+  Source"), soft hyphens, control characters, Unicode tag characters and all Unicode space
+  characters.
+- Added `SECURITY.md` (supported versions, private reporting, disclosure expectations).
+
+### Fixes
+
+- `treat_outliers` and `parse_dates` now use the engine's `BABAConfig` (`iqr_multiplier`,
+  `zscore_threshold`, `min_obs_outliers`, `date_text_threshold`) when a plan runs through
+  `BABA.clean()`. They always used the defaults before, so a custom configuration changed what
+  was reported but not what was treated. `execute_plan()` and `run_operation()` gain an optional
+  `config=` argument.
+- Desktop GUI: the version and company line at the bottom of the sidebar is centred.
+- Charts and the HTML report no longer fail when a column name or category value looks like
+  Matplotlib math markup (for example `$\frac{1}$`, which raised a `ValueError` while drawing),
+  and `$x$` is now shown as written instead of being typeset as math.
+- `CleaningPlan.add()` rejects `columns` of a wrong type (for example `5`) with `CleaningError`
+  instead of a bare `TypeError`.
+- CSV reading: an unknown `encoding=` raises `DataLoadError` (it was a bare `LookupError`);
+  UTF-16 files without a byte-order mark are decoded instead of loading as garbled columns; a
+  binary file with a `.csv` name is refused instead of being loaded as data (a text file with a few stray NUL bytes still loads, as in 0.6.2, now with a warning); and a file that is
+  not valid UTF-8 and falls back to Windows-1252 or Latin-1 now says so in
+  `source_info.warnings`.
+- Invalid `BABAConfig` values (out-of-range numbers, wrong types, NaN, booleans where numbers
+  are expected, inconsistent missing-value thresholds) now raise `ConfigurationError` naming
+  every field at fault when the configuration is created. `BABA(config=...)` rejects anything
+  that is not a `BABAConfig`.
+- More errors are `BABAError`s: invalid `method`, `kind` and `which` arguments
+  (`ConfigurationError`, still a `ValueError`), invalid plans and plan JSON (`CleaningError`),
+  unknown operation ids (`OperationNotFoundError`, still a `KeyError`), unreadable, damaged or
+  permission-denied files (`DataLoadError`) and values a format cannot store (`ExportError`).
+- Cleaning operations are recorded as `success`, `failed` or the new `skipped` (the operation
+  ran but found nothing to change). A no-op is no longer reported as a success. `CleaningResult`
+  gains `no_change` and its summary a `no_change` count.
+- Cleaning plans are validated before anything runs: unknown parameter names, values outside an
+  operation's allowed choices and column names that do not exist are reported up front
+  (`CleaningPlan.validate`, called by `clean()`; parameter names and choices are also checked
+  when an operation is added with `plan.add`), and a plan with a mistake changes nothing.
+- CSV files that start with `sep=;` (as Excel writes them) use that delimiter and no longer
+  load the line as a header.
+- Hidden Excel worksheets are not loaded by default: the first visible sheet is used with a
+  warning that names the hidden ones; select a hidden sheet deliberately to load it. New
+  `list_sheets(path, include_hidden=...)`, `sheet_states(path)` and `SourceInfo.hidden_sheets`.
+- Skipped malformed CSV lines are counted from their line numbers, and the warning lists them.
+- Corrupted, truncated and password-protected workbooks, and workbooks with damaged parts,
+  always raise `DataLoadError`.
+- Linux: chart titles no longer ask for a semibold weight that DejaVu Sans lacks, which made
+  Matplotlib log `findfont: Failed to find font weight semibold`, and the desktop GUI no longer
+  asks Qt for the Segoe UI font where it is not installed. Genuine plotting errors and warnings
+  are not suppressed.
+- JSON output of plans and the cleaning history keeps NumPy and pandas values as numbers,
+  dates and `null` (previously `default=str` turned them into strings, and `history.to_dict()`
+  could not be passed to `json.dumps`).
+- New `baba --version` (and `python -m baba --version`) prints the version without starting the
+  GUI.
+- Verified by new tests, no change needed: duplicate column names, Unicode data sets, and
+  constant, single-record and all-missing charts.
+
+### Dependencies and compatibility
+
+- Minimum versions raised: **pandas 2.2** (was 2.1) and **Matplotlib 3.8.1** (was 3.8). NumPy
+  1.26, openpyxl 3.1 and PySide6-Essentials 6.6 are unchanged.
+- New CI job installs exactly the minimum versions and runs the whole test suite.
+- Python 3.14 added to the CI matrix on Linux and Windows. The README and classifiers list it
+  once those runs pass.
+- The `Operating System :: OS Independent` classifier is replaced by Windows and Linux, the
+  platforms that are tested. Windows 32-bit is not supported (PySide6 has no 32-bit Windows
+  wheels); macOS is untested.
+
+### Documentation and project
+
+- README: project identity and repository link, a "Local processing and privacy" section,
+  configuration fields, loading options, charts, cleaning operations with their parameters,
+  export, overwrite and HTML report behaviour, detection rules and thresholds, command line,
+  exceptions and extra known limitations. All examples are executed by the test suite.
+- One-line package description added to the package metadata.
+- Publishing: removed the outdated v0.6.1 recovery path from the publish workflow (releases are
+  published only by pushing a version tag) and corrected the release instructions.
+- Publishing: the publish workflow now runs ruff, mypy and the whole test suite on the tagged
+  commit and publishes only if they pass (before, a tag on a commit that had never passed CI
+  would have been published).
+- README: screenshots of the real desktop application (`docs/images/`) in the GUI, charts,
+  cleaning and quality sections.
+
+### Behaviour changes to be aware of
+
+- Operations that change nothing are now `skipped`, not `success`, in the history and the
+  cleaning log.
+- Exports protect formula-like text by default (`protect_formulas=False` restores the old output).
+- `clean(plan)` raises `ColumnNotFoundError` or `CleaningError` before running when an approved
+  operation names a missing column or has invalid parameters; previously it ran the plan and
+  recorded that operation as failed. Running `execute_plan` directly still records failures.
+
 ## 0.6.2
 
 Release date: 11 December 2026.

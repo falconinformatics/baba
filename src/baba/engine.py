@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 import pandas as pd
 
 from baba.cleaning import CleaningPlan, CleaningResult, execute_plan, recommend_cleaning
-from baba.config import DEFAULT_CONFIG, BABAConfig
+from baba.config import BABAConfig, check_config
 from baba.dataset import DatasetState
 from baba.eda import EDAResult
 from baba.eda.correlation import CorrelationMethod, CorrelationResult, correlation_analysis
@@ -24,7 +24,7 @@ from baba.eda.missing import MissingValueReport, missing_value_analysis
 from baba.eda.outliers import OutlierMethod, OutlierReport, detect_outliers
 from baba.eda.overview import DatasetOverview, dataset_overview
 from baba.eda.profiling import DatasetProfile, profile_dataset
-from baba.exceptions import BABAError, ColumnNotFoundError
+from baba.exceptions import BABAError, ColumnNotFoundError, ConfigurationError
 from baba.history.operations import CleaningHistory
 from baba.io.exporter import ExportResult, export_dataframe, export_text
 from baba.io.reader import SourceInfo, load_dataset
@@ -72,12 +72,12 @@ class BABA:
         config: BABAConfig | None = None,
         **read_options: Any,
     ) -> None:
+        self.config = check_config(config)
         if source is not None and data is not None:
             raise BABAError("Pass either a source path or data=..., not both.")
         if source is None and data is None:
             raise BABAError("A dataset is required: BABA('file.csv') or BABA(data=df).")
         frame, info = load_dataset(source if source is not None else data, **read_options)  # type: ignore[arg-type]
-        self.config = config or DEFAULT_CONFIG
         self._state = DatasetState.create(frame, info)
         self._history = CleaningHistory()
         self._last_result: CleaningResult | None = None
@@ -152,6 +152,13 @@ class BABA:
     # ------------------------------------------------------------------
     # Analysis
     # ------------------------------------------------------------------
+    @staticmethod
+    def _check_choice(name: str, value: object, allowed: tuple[str, ...]) -> None:
+        if value not in allowed:
+            raise ConfigurationError(
+                f"{name} must be one of {', '.join(map(repr, allowed))}, got {value!r}."
+            )
+
     def column_types(self, which: Which = "current") -> dict[str, ColumnTypeInfo]:
         return self._cached(("types",), which, lambda: infer_types(self._frame(which), self.config))
 
@@ -183,6 +190,7 @@ class BABA:
         self, method: CorrelationMethod = "pearson", which: Which = "current"
     ) -> CorrelationResult:
         """Pearson or Spearman correlation between numeric columns."""
+        self._check_choice("method", method, ("pearson", "spearman"))
         return self._cached(
             ("correlation", method),
             which,
@@ -193,6 +201,7 @@ class BABA:
 
     def outliers(self, method: OutlierMethod = "iqr", which: Which = "current") -> OutlierReport:
         """IQR or z-score outlier report. Nothing is removed."""
+        self._check_choice("method", method, ("iqr", "zscore"))
         return self._cached(
             ("outliers", method),
             which,
@@ -250,9 +259,20 @@ class BABA:
         """
         if plan is None:
             plan = self.suggest_cleaning().safe_only()
+        elif not isinstance(plan, CleaningPlan):
+            raise BABAError(
+                f"plan must be a CleaningPlan (from suggest_cleaning()), got {type(plan).__name__}."
+            )
         with self._lock:
+            # Nothing runs if an approved operation is misconfigured or names a column
+            # that does not exist: the whole plan is checked first.
+            plan.validate(self._state.working.columns)
             result = execute_plan(
-                self._state.working, plan, self._history, stop_on_error=stop_on_error
+                self._state.working,
+                plan,
+                self._history,
+                stop_on_error=stop_on_error,
+                config=self.config,
             )
             if result.data is not self._state.working:
                 self._state.replace_working(result.data)
@@ -298,6 +318,11 @@ class BABA:
     ) -> Figure:
         """Create a matplotlib Figure: histogram, boxplot, bar, scatter, correlation,
         missing or missing_matrix."""
+        self._check_choice(
+            "kind",
+            kind,
+            ("histogram", "boxplot", "bar", "scatter", "correlation", "missing", "missing_matrix"),
+        )
         from baba.eda import visualization as viz  # noqa: PLC0415  (matplotlib on demand)
 
         df = self._frame(which)
@@ -327,7 +352,7 @@ class BABA:
             return viz.missing_values_chart(df, self.config)
         if kind == "missing_matrix":
             return viz.missing_matrix(df, self.config)
-        raise BABAError(f"Unknown plot kind {kind!r}")
+        raise BABAError(f"Unknown plot kind {kind!r}")  # pragma: no cover
 
     # ------------------------------------------------------------------
     # Output
@@ -341,23 +366,40 @@ class BABA:
         *,
         file_format: str | None = None,
         overwrite: bool = True,
+        protect_formulas: bool = True,
     ) -> ExportResult:
-        """Write the current data to CSV or XLSX. The source file is never overwritten."""
+        """Write the current data to CSV or XLSX. The source file is never overwritten.
+
+        With ``protect_formulas=True`` (the default) text that a spreadsheet program
+        would run as a formula (it starts with ``=``, ``+``, ``-`` or ``@``) is written
+        as plain text; numbers are never changed. Set it to ``False`` only for data you
+        trust.
+        """
         return export_dataframe(
             self._state.working,
             path,
             file_format=file_format,
             protected=self._protected(),
             overwrite=overwrite,
+            protect_formulas=protect_formulas,
         )
 
     def export_cleaning_log(
-        self, path: str | os.PathLike[str] = "cleaning_log.csv", *, overwrite: bool = True
+        self,
+        path: str | os.PathLike[str] = "cleaning_log.csv",
+        *,
+        overwrite: bool = True,
+        protect_formulas: bool = True,
     ) -> ExportResult:
         """Write the cleaning history as CSV."""
         log = self._history.to_frame()
         return export_dataframe(
-            log, path, file_format="csv", protected=self._protected(), overwrite=overwrite
+            log,
+            path,
+            file_format="csv",
+            protected=self._protected(),
+            overwrite=overwrite,
+            protect_formulas=protect_formulas,
         )
 
     def generate_report(

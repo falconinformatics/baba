@@ -6,8 +6,46 @@ so that behaviour is explicit and adjustable.
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field
+from numbers import Integral, Real
 from typing import Any
+
+from baba.exceptions import ConfigurationError
+
+#: Field -> (lowest allowed value, highest allowed value, whether the lowest is allowed).
+#: Fields not listed here are unrestricted apart from their type.
+_FRACTIONS = {
+    "numeric_text_threshold": (0.0, 1.0, False),
+    "date_text_threshold": (0.0, 1.0, False),
+    "high_cardinality_ratio": (0.0, 1.0, False),
+    "strong_correlation": (0.0, 1.0, False),
+}
+_PERCENTS = {
+    "high_missing_threshold": (0.0, 100.0, False),
+    "moderate_missing_threshold": (0.0, 100.0, False),
+}
+_POSITIVE_FLOATS = ("iqr_multiplier", "zscore_threshold")
+#: Field -> smallest allowed value of an integer setting.
+_MINIMUM_INTS = {
+    "categorical_max_distinct": 1,
+    "min_obs_mean": 1,
+    "min_obs_std": 2,
+    "min_obs_skew": 3,
+    "min_obs_kurtosis": 4,
+    "min_obs_correlation": 2,
+    "min_obs_outliers": 1,
+    "max_outlier_indexes": 0,
+    "identifier_min_rows": 1,
+    "missing_pattern_min_columns": 2,
+    "top_categories": 1,
+    "max_frequency_table": 1,
+    "max_plot_columns": 1,
+    "max_heatmap_columns": 1,
+    "scatter_sample_size": 1,
+    "histogram_max_bins": 1,
+    "random_seed": 0,
+}
 
 
 @dataclass(frozen=True)
@@ -57,8 +95,51 @@ class BABAConfig:
 
     extra: dict[str, Any] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        """Reject values that would make the analysis wrong or crash later."""
+        problems: list[str] = []
+        for name, (low, high, low_ok) in {**_FRACTIONS, **_PERCENTS}.items():
+            value = getattr(self, name)
+            if not _is_real(value):
+                problems.append(f"{name} must be a number, got {type(value).__name__}")
+            elif not (low < value <= high or (low_ok and value == low)):
+                problems.append(f"{name} must be greater than {low:g} and at most {high:g}")
+        for name in _POSITIVE_FLOATS:
+            value = getattr(self, name)
+            if not _is_real(value) or value <= 0:
+                problems.append(f"{name} must be a number greater than 0")
+        for name, minimum in _MINIMUM_INTS.items():
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, Integral):
+                problems.append(f"{name} must be a whole number, got {type(value).__name__}")
+            elif value < minimum:
+                problems.append(f"{name} must be at least {minimum}")
+        if not problems and self.moderate_missing_threshold > self.high_missing_threshold:
+            problems.append("moderate_missing_threshold must not exceed high_missing_threshold")
+        if not isinstance(self.extra, dict):
+            problems.append(f"extra must be a dict, got {type(self.extra).__name__}")
+        if problems:
+            raise ConfigurationError("Invalid BABAConfig: " + "; ".join(problems) + ".")
+
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def _is_real(value: object) -> bool:
+    """A finite real number (booleans are not accepted)."""
+    return isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(float(value))
+
+
+def check_config(config: object) -> BABAConfig:
+    """Return ``config`` (or the defaults for ``None``); reject any other type."""
+    if config is None:
+        return DEFAULT_CONFIG
+    if not isinstance(config, BABAConfig):
+        raise ConfigurationError(
+            f"config must be a BABAConfig instance, got {type(config).__name__}. "
+            "Create one with BABAConfig(...), e.g. BABAConfig(high_missing_threshold=40)."
+        )
+    return config
 
 
 DEFAULT_CONFIG = BABAConfig()

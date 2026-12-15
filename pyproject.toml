@@ -4,6 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "baba"
+description = "A Python library and desktop application for exploratory data analysis, data quality assessment, controlled data cleaning, validation and reporting."
 dynamic = ["version"]
 readme = "README.md"
 requires-python = ">=3.10"
@@ -41,7 +42,10 @@ classifiers = [
     "Intended Audience :: Information Technology",
     "Intended Audience :: End Users/Desktop",
     "Natural Language :: English",
-    "Operating System :: OS Independent",
+    # Only the platforms Baba's CI actually runs on. PySide6 publishes no 32-bit Windows
+    # wheels, and macOS is not tested.
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Environment :: X11 Applications :: Qt",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
@@ -54,10 +58,10 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "pandas>=2.1",
+    "pandas>=2.2",
     "numpy>=1.26",
     "openpyxl>=3.1",
-    "matplotlib>=3.8",
+    "matplotlib>=3.8.1",
     # Desktop GUI. Baba uses only QtCore, QtGui, QtWidgets and QtSvg, which are all
     # in PySide6-Essentials; the full "PySide6" package adds the Addons, WebEngine and
     # Pdf wheels, which Baba never imports.
@@ -88,6 +92,7 @@ Documentation = "https://github.com/falconinformatics/baba/blob/main/docs/README
 Repository = "https://github.com/falconinformatics/baba"
 Issues = "https://github.com/falconinformatics/baba/issues"
 Changelog = "https://github.com/falconinformatics/baba/blob/main/CHANGELOG.md"
+Security = "https://github.com/falconinformatics/baba/blob/main/SECURITY.md"
 
 [tool.setuptools.dynamic]
 version = { attr = "baba._version.__version__" }

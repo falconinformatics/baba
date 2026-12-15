@@ -11,7 +11,15 @@ from collections.abc import Sequence
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    from baba._version import __version__
+
     parser = argparse.ArgumentParser(prog="baba", description="Baba desktop GUI")
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="print the Baba version and exit (does not start the GUI)",
+    )
     parser.add_argument("file", nargs="?", help="CSV or XLSX file to open on start-up")
     parser.add_argument(
         "--smoke-test",

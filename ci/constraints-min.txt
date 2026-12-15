@@ -1,0 +1,9 @@
+# The lowest version of every runtime dependency that Baba declares support for.
+# CI installs Baba against exactly these versions (the "minimum-dependencies" job) so a
+# change that needs something newer than the declared minimum fails the build instead of
+# failing for users. Keep this file in step with [project].dependencies in pyproject.toml.
+pandas==2.2.0
+numpy==1.26.0
+openpyxl==3.1.0
+matplotlib==3.8.1
+PySide6-Essentials==6.6.0

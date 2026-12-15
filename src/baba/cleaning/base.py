@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import inspect
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -44,6 +45,19 @@ class OperationSpec:
     defaults: dict[str, Any]
     required_params: tuple[str, ...] = ()
     verify: VerifyFunc | None = None
+    #: Allowed values of parameters that accept only a fixed set of values.
+    choices: Mapping[str, tuple[Any, ...]] = field(default_factory=dict)
+
+    @property
+    def parameter_names(self) -> tuple[str, ...]:
+        """Names of the parameters the operation accepts (besides data and columns)."""
+        names = inspect.signature(self.func).parameters
+        return tuple(n for n in list(names)[1:] if n not in ("columns", "config"))
+
+    @property
+    def uses_config(self) -> bool:
+        """Whether the operation reads thresholds from the engine's ``BABAConfig``."""
+        return "config" in inspect.signature(self.func).parameters
 
     @property
     def is_safe(self) -> bool:
@@ -63,6 +77,7 @@ def register(
     defaults: dict[str, Any] | None = None,
     required_params: Sequence[str] = (),
     verify: VerifyFunc | None = None,
+    choices: Mapping[str, Sequence[Any]] | None = None,
 ) -> Callable[[OperationFunc], OperationFunc]:
     """Register a cleaning operation under ``name``."""
 
@@ -79,6 +94,7 @@ def register(
             defaults=dict(defaults or {}),
             required_params=tuple(required_params),
             verify=verify,
+            choices={k: tuple(v) for k, v in (choices or {}).items()},
         )
         return func
 

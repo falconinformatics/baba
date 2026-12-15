@@ -1,18 +1,13 @@
 # Publish Baba to PyPI with Trusted Publishing (OIDC). No API tokens are stored or used.
 #
-# Two ways to start it:
-#
-# 1. Normal releases: push a version tag such as v0.6.2. The tag must match
-#    baba._version.__version__, and the distributions are published with
-#    Sigstore (PEP 740) attestations.
-#
-# 2. Recovery of an existing release tag (manual "Run workflow" on main):
-#    only the tags listed under workflow_dispatch below can be chosen, each is
-#    pinned to its exact commit, and the run must be started from main.
-#    v0.6.1 is listed because its tag run could not publish: Sigstore's Rekor
-#    transparency log returned HTTP 500 errors (incident of 11 December 2026).
-#    This path publishes without attestations. Remove the v0.6.1 entry once it
-#    is published; releases from v0.6.2 onwards use path 1 with attestations.
+# Releases are published automatically when a version tag is pushed, for example v0.6.9.
+# The tag must match baba._version.__version__ and point at the commit that is checked out;
+# the distributions are published with Sigstore (PEP 740) attestations. The full test suite
+# runs on the tagged commit first and nothing is published unless it passes. There is no
+# manual publishing path. If a run fails before the upload step (for example a temporary Sigstore
+# outage), re-run the failed run from the Actions tab: it publishes the same tag and commit.
+# A version that is already on PyPI can never be published again, so a tag for a published
+# version cannot overwrite it.
 #
 # PyPI Trusted Publisher settings that must match this file:
 #   Owner: falconinformatics   Repository: baba   Workflow: publish.yml   Environment: pypi
@@ -23,14 +18,6 @@ on:
   push:
     tags:
       - "v*"
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Existing release tag to publish (recovery only)"
-        required: true
-        type: choice
-        options:
-          - v0.6.1
 
 # Nothing by default; each job asks only for what it needs.
 permissions: {}
@@ -45,43 +32,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    outputs:
-      attestations: ${{ steps.release.outputs.attestations }}
     steps:
       - name: Decide which source to release
         id: release
         env:
-          EVENT: ${{ github.event_name }}
-          RUN_REF: ${{ github.ref }}
-          RUN_SHA: ${{ github.sha }}
           PUSHED_TAG: ${{ github.ref_name }}
-          REQUESTED_TAG: ${{ inputs.release_tag }}
+          RUN_SHA: ${{ github.sha }}
         run: |
-          if [ "${EVENT}" = "push" ]; then
-            TAG="${PUSHED_TAG}"
-            EXPECTED_SHA="${RUN_SHA}"
-            ATTESTATIONS=true
-          elif [ "${EVENT}" = "workflow_dispatch" ]; then
-            if [ "${RUN_REF}" != "refs/heads/main" ]; then
-              echo "::error::Manual publishing must be started from main, not ${RUN_REF}."
-              exit 1
-            fi
-            # Recovery tags and the exact commits they must point to.
-            case "${REQUESTED_TAG}" in
-              v0.6.1) EXPECTED_SHA=1a9afda027612b456dd911d0ada05ca2809d10cf ;;
-              *) echo "::error::${REQUESTED_TAG} is not an allowed recovery tag."; exit 1 ;;
-            esac
-            TAG="${REQUESTED_TAG}"
-            ATTESTATIONS=false
-          else
-            echo "::error::Unsupported trigger ${EVENT}."
-            exit 1
-          fi
-          echo "Releasing ${TAG} (commit ${EXPECTED_SHA}), attestations: ${ATTESTATIONS}"
+          echo "Releasing ${PUSHED_TAG} (commit ${RUN_SHA})"
           {
-            echo "tag=${TAG}"
-            echo "expected_sha=${EXPECTED_SHA}"
-            echo "attestations=${ATTESTATIONS}"
+            echo "tag=${PUSHED_TAG}"
+            echo "expected_sha=${RUN_SHA}"
           } >> "${GITHUB_OUTPUT}"
 
       - name: Check out the tagged source
@@ -144,9 +105,41 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  test:
+    name: Test the tagged commit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ github.ref_name }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Qt system libraries
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
+
+      - name: Install Baba with the test tools
+        run: python -m pip install -e ".[dev]"
+
+      - name: Lint, type check and run the test suite
+        run: |
+          ruff check .
+          ruff format --check .
+          python -m mypy
+          pytest -q
+
   publish:
     name: Publish to PyPI
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -165,5 +158,4 @@ jobs:
         with:
           packages-dir: dist/
           print-hash: true
-          # true for tag pushes; false only for the recovery path above.
-          attestations: ${{ needs.build.outputs.attestations == 'true' }}
+          attestations: true

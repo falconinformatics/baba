@@ -16,7 +16,15 @@ The [project README](https://github.com/falconinformatics/baba#readme) is the ma
 | How cleaning approval and the audit trail work | [Cleaning safety and approval model](https://github.com/falconinformatics/baba#cleaning-safety-and-approval-model) |
 | Output files and reports | [Export and reporting](https://github.com/falconinformatics/baba#export-and-reporting) |
 | Run time and memory use | [Performance](https://github.com/falconinformatics/baba#performance) |
-| What Baba does not do | [Known limitations](https://github.com/falconinformatics/baba#known-limitations) |
+| What stays on your computer and what the outputs contain | [Local processing and privacy](https://github.com/falconinformatics/baba#local-processing-and-privacy) |
+| Command-line options | [Command line](https://github.com/falconinformatics/baba#command-line) |
+| Loading options (encoding, delimiter, header, sheet, na_values, on_bad_lines) | [Loading options](https://github.com/falconinformatics/baba#loading-options) |
+| Chart types | [Charts](https://github.com/falconinformatics/baba#charts) |
+| Every `BABAConfig` field, its default and meaning | [Configuration](https://github.com/falconinformatics/baba#configuration) |
+| Every cleaning operation and its parameters | [Cleaning operations and their parameters](https://github.com/falconinformatics/baba#cleaning-operations-and-their-parameters) |
+| CSV/XLSX export, formula protection, overwrite rules, HTML reports | [Export behaviour](https://github.com/falconinformatics/baba#export-behaviour), [Overwrite behaviour](https://github.com/falconinformatics/baba#overwrite-behaviour), [HTML reports](https://github.com/falconinformatics/baba#html-reports) |
+| How each data quality finding is detected | [Detection rules and thresholds](https://github.com/falconinformatics/baba#detection-rules-and-thresholds) |
+| Exceptions and error handling | [Error handling and exceptions](https://github.com/falconinformatics/baba#error-handling-and-exceptions) |
 
 The public API also has docstrings: `help(baba.BABA)` in Python shows the methods and their parameters.
 
@@ -42,5 +50,6 @@ Runnable scripts using synthetic data are in [`examples/`](https://github.com/fa
 ## Release history and support
 
 - [Changelog](https://github.com/falconinformatics/baba/blob/main/CHANGELOG.md)
+- [Security policy](https://github.com/falconinformatics/baba/blob/main/SECURITY.md): how to report a vulnerability
 - [Issue tracker](https://github.com/falconinformatics/baba/issues)
 - [Falcon Informatics](https://falconinformatics.com/)

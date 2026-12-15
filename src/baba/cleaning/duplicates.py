@@ -50,6 +50,7 @@ def drop_duplicates(df: pd.DataFrame, columns: list[str] | None = None) -> Opera
     requires_columns=True,
     defaults={"keep": "first"},
     verify=_verify_no_duplicates,
+    choices={"keep": ("first", "last")},
 )
 def drop_duplicates_by_keys(
     df: pd.DataFrame, columns: list[str], keep: str = "first"

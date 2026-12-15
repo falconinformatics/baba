@@ -98,7 +98,8 @@ def test_imputing_a_complete_integer_column_changes_nothing(operation: str) -> N
     plan.add(operation, "n", approved=True)
     result = b.clean(plan)
     record = result.records[0]
-    assert record.status == "success"
+    # Nothing needed imputing: the operation ran cleanly but is a no-op, not a success.
+    assert record.status == "skipped"
     assert record.affected_cells == 0
     assert b.data["n"].dtype == df["n"].dtype
     assert not record.warnings

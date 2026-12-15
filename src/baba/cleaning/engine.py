@@ -10,8 +10,9 @@ import pandas as pd
 
 from baba.cleaning.base import OperationOutcome, get_operation
 from baba.cleaning.plan import CleaningOperation, CleaningPlan
-from baba.exceptions import ApprovalRequiredError
-from baba.history.operations import FAILED, SUCCESS, CleaningHistory, OperationRecord
+from baba.config import BABAConfig
+from baba.exceptions import ApprovalRequiredError, safe_error_text
+from baba.history.operations import FAILED, SKIPPED, SUCCESS, CleaningHistory, OperationRecord
 
 
 @dataclass
@@ -35,6 +36,11 @@ class CleaningResult:
         return [r for r in self.records if r.status == FAILED]
 
     @property
+    def no_change(self) -> list[OperationRecord]:
+        """Operations that ran but found nothing to change (status ``skipped``)."""
+        return [r for r in self.records if r.status == SKIPPED]
+
+    @property
     def ok(self) -> bool:
         return not self.failed
 
@@ -43,6 +49,7 @@ class CleaningResult:
             "operations_run": len(self.records),
             "succeeded": len(self.succeeded),
             "failed": len(self.failed),
+            "no_change": len(self.no_change),
             "skipped_unapproved": len(self.skipped),
             "rows_before": self.rows_before,
             "rows_after": self.rows_after,
@@ -57,8 +64,14 @@ class CleaningResult:
         return history.to_frame()
 
 
-def run_operation(df: pd.DataFrame, op: CleaningOperation) -> OperationOutcome:
-    """Run one operation on ``df`` (which is not modified) and return its outcome."""
+def run_operation(
+    df: pd.DataFrame, op: CleaningOperation, *, config: BABAConfig | None = None
+) -> OperationOutcome:
+    """Run one operation on ``df`` (which is not modified) and return its outcome.
+
+    ``config`` supplies thresholds to the operations that use them (outlier bounds, the
+    date-detection threshold); ``None`` means the defaults.
+    """
     spec = get_operation(op.operation)
     if not spec.is_safe and not op.approved:
         raise ApprovalRequiredError(
@@ -68,6 +81,8 @@ def run_operation(df: pd.DataFrame, op: CleaningOperation) -> OperationOutcome:
     kwargs: dict[str, Any] = dict(op.params)
     if spec.requires_columns or op.columns:
         kwargs["columns"] = list(op.columns)
+    if spec.uses_config:
+        kwargs["config"] = config
     return spec.func(df, **kwargs)
 
 
@@ -77,14 +92,18 @@ def execute_plan(
     history: CleaningHistory | None = None,
     *,
     stop_on_error: bool = False,
+    config: BABAConfig | None = None,
 ) -> CleaningResult:
     """Execute the approved operations of ``plan`` in order.
 
     Each operation works on the output of the previous successful one. A
     failing operation (any :class:`Exception`) leaves the data exactly as it
-    was before that operation and is recorded with status ``failed``.
+    was before that operation and is recorded with status ``failed``. An
+    operation that runs but changes nothing is recorded as ``skipped`` (no-op),
+    never as a success.
     Unapproved operations are skipped and listed in
-    :attr:`CleaningResult.skipped`. The records are added to ``history`` only
+    :attr:`CleaningResult.skipped`. ``config`` (default: the defaults) sets the thresholds
+    used by outlier treatment and date detection. The records are added to ``history`` only
     once the whole plan has been processed, so the history never describes
     changes that were not returned to the caller.
     """
@@ -111,10 +130,10 @@ def execute_plan(
         )
         start = time.perf_counter()
         try:
-            outcome = run_operation(current, op)
+            outcome = run_operation(current, op, config=config)
         except Exception as exc:  # any failure is recorded; the data is left unchanged
             record.status = FAILED
-            record.error = f"{type(exc).__name__}: {exc}"
+            record.error = safe_error_text(exc)
         else:
             current = outcome.data
             record.rows_after = len(current)
@@ -125,6 +144,16 @@ def execute_plan(
             record.removed_columns = list(outcome.removed_columns)
             record.removed_rows = outcome.removed_rows
             record.warnings = list(outcome.warnings)
+            if not (
+                outcome.affected_rows
+                or outcome.affected_cells
+                or outcome.modified_columns
+                or outcome.removed_columns
+                or outcome.removed_rows
+            ):
+                # Ran cleanly but nothing needed changing (or the target was skipped):
+                # recorded as such instead of being reported as a success.
+                record.status = SKIPPED
             if spec.verify is not None:
                 targets = list(op.columns) or list(outcome.modified_columns)
                 try:

@@ -6,7 +6,7 @@ from importlib import resources
 from string import Template
 
 from PySide6.QtCore import QByteArray, QEvent, Qt
-from PySide6.QtGui import QCloseEvent, QFont, QIcon, QPixmap, QShowEvent
+from PySide6.QtGui import QCloseEvent, QFont, QFontDatabase, QIcon, QPixmap, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -28,6 +28,7 @@ from baba.gui.pages import PAGE_CLASSES, HomePage
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
 from baba.gui.titlebar import TitleBar, WindowsFrame, native_frame_supported
+from baba.gui.widgets import force_plain_text, show_message
 from baba.gui.widgets.brand import png_pixmap, svg_pixmap
 from baba.theme import FONT_STACK, qss_tokens
 
@@ -60,9 +61,25 @@ def app_icon() -> QIcon:
     return QIcon(pixmap)
 
 
+def pick_font_family() -> str | None:
+    """The first family of the design font stack that is installed, else ``None``.
+
+    Asking Qt for a family that is not installed (Segoe UI on Linux, for example) makes
+    it print "missing font family" warnings; using the platform default avoids that.
+    """
+    installed = {name.casefold() for name in QFontDatabase.families()}
+    for candidate in FONT_STACK.split(","):
+        family = candidate.strip().strip('"')
+        if family.casefold() in installed:
+            return family
+    return None
+
+
 def apply_style(app: QApplication) -> None:
-    family = FONT_STACK.split(",")[0].strip().strip('"')
-    font = QFont(family, 10)
+    family = pick_font_family()
+    font = QFont(family, 10) if family else QFont(app.font())
+    if not family:
+        font.setPointSize(10)
     font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
     app.setFont(font)
     app.setStyleSheet(stylesheet())
@@ -156,7 +173,7 @@ class MainWindow(QMainWindow):
         side.addSpacing(10)
         footer = QLabel(f"v{version()}  ·  Falcon Informatics")
         footer.setObjectName("sidebarFooter")
-        footer.setContentsMargins(14, 0, 0, 0)
+        footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
         side.addWidget(footer)
         self.stack = QStackedWidget()
         self.stack.setObjectName("pages")
@@ -173,6 +190,7 @@ class MainWindow(QMainWindow):
             item.setToolTip(page.subtitle)
             self.nav.addItem(item)
         self.nav.currentRowChanged.connect(self._navigate)
+        force_plain_text(self)  # data-derived text is never interpreted as HTML
 
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -261,7 +279,7 @@ class MainWindow(QMainWindow):
                 current.on_show()
 
     def _error(self, message: str) -> None:
-        QMessageBox.critical(self, "Baba", message)
+        show_message(self, QMessageBox.Icon.Critical, "Baba", message)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.state.tasks.busy:

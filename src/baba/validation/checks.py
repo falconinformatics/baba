@@ -12,7 +12,7 @@ from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.inference import MIXED, NUMERIC, ColumnTypeInfo, infer_types
 from baba.eda.outliers import detect_outliers
 from baba.eda.overview import duplicate_mask
-from baba.history.operations import SUCCESS, OperationRecord
+from baba.history.operations import FAILED, SUCCESS, OperationRecord
 
 ERROR, WARNING, INFO = "error", "warning", "info"
 
@@ -189,7 +189,7 @@ def validate_cleaning(
             + ", ".join(f"{r.operation} ({r.operation_id})" for r in unverified),
         )
     )
-    failed = [r for r in records if r.status != SUCCESS]
+    failed = [r for r in records if r.status == FAILED]
     checks.append(
         ValidationCheck(
             "no_failed_operations",

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import math
-import re
 from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from baba._unicode import normalize_invisible
 from baba.cleaning.base import (
     APPROVAL,
     SAFE,
@@ -22,8 +22,6 @@ from baba.cleaning.base import (
     transform_strings,
 )
 from baba.eda.inference import is_text_like
-
-_ZERO_WIDTH_RE = re.compile("[\u200b‌‍⁠﻿]")
 
 
 def _verify_trim(df: pd.DataFrame, columns: list[str], _: dict[str, Any]) -> list[str]:
@@ -84,7 +82,8 @@ def whitespace_to_missing(df: pd.DataFrame, columns: list[str] | None = None) ->
     "normalize_unicode_spaces",
     category=SAFE,
     label="Remove invisible characters",
-    description="Remove zero-width characters and replace non-breaking spaces with spaces.",
+    description="Remove zero-width, bidirectional-control and other control characters and "
+    "replace non-breaking and other special spaces with plain spaces.",
     requires_columns=False,
 )
 def normalize_unicode_spaces(
@@ -93,7 +92,7 @@ def normalize_unicode_spaces(
     cols = text_columns(df, columns)
     out = df.copy()
     for col in cols:
-        out[col] = transform_strings(df[col], lambda v: _ZERO_WIDTH_RE.sub("", v).replace(" ", " "))
+        out[col] = transform_strings(df[col], normalize_invisible)
     return column_outcome(df, out, cols)
 
 
@@ -125,6 +124,7 @@ def _verify_case(df: pd.DataFrame, columns: list[str], params: dict[str, Any]) -
     requires_columns=True,
     defaults={"case": "lower"},
     verify=_verify_case,
+    choices={"case": tuple(_CASES)},
 )
 def standardize_case(df: pd.DataFrame, columns: list[str], case: str = "lower") -> OperationOutcome:
     require(case in _CASES, f"case must be one of {', '.join(_CASES)}")

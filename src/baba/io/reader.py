@@ -13,6 +13,7 @@ import codecs
 import csv
 import io
 import os
+import re
 import warnings
 import zipfile
 from collections.abc import Hashable, Iterable, Sequence
@@ -23,7 +24,13 @@ from typing import Any, Literal, NoReturn
 
 import pandas as pd
 
-from baba.exceptions import DataLoadError, EmptyDatasetError, UnsupportedFormatError
+from baba.exceptions import (
+    BABAError,
+    DataLoadError,
+    EmptyDatasetError,
+    UnsupportedFormatError,
+    safe_error_text,
+)
 
 CSV_EXTENSIONS = (".csv", ".tsv", ".txt")
 EXCEL_EXTENSIONS = (".xlsx", ".xlsm")
@@ -31,6 +38,17 @@ SUPPORTED_EXTENSIONS = CSV_EXTENSIONS + EXCEL_EXTENSIONS
 _SAMPLE_BYTES = 1024 * 1024
 _LARGE_FILE_BYTES = 500 * 1024 * 1024
 _CANDIDATE_DELIMITERS = ",;\t|"
+_SEP_DIRECTIVE = re.compile(r"sep=(.)", re.IGNORECASE)
+
+# Guard rails against "ZIP bomb" workbooks: an XLSX file is a ZIP archive, and a tiny file
+# can claim to unpack to many gigabytes. The sizes come from the archive's own index and
+# are checked before anything is extracted. They are far above real workbooks (Excel's
+# own limit of 1,048,576 rows produces a few hundred MB of XML) and can be raised by
+# assigning new values to these module attributes.
+MAX_XLSX_UNCOMPRESSED_BYTES = 4 * 1024**3
+MAX_XLSX_MEMBERS = 10_000
+_RATIO_CHECK_FROM_BYTES = 64 * 1024**2
+MAX_XLSX_COMPRESSION_RATIO = 250
 
 HeaderMode = Literal["auto", "first_row", "none"]
 BadLines = Literal["error", "skip"]
@@ -47,6 +65,7 @@ class SourceInfo:
     delimiter: str | None = None
     sheet_name: str | None = None
     available_sheets: list[str] = field(default_factory=list)
+    hidden_sheets: list[str] = field(default_factory=list)
     has_header: bool = True
     skipped_lines: int = 0
     loaded_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
@@ -61,6 +80,7 @@ class SourceInfo:
             "delimiter": self.delimiter,
             "sheet_name": self.sheet_name,
             "available_sheets": list(self.available_sheets),
+            "hidden_sheets": list(self.hidden_sheets),
             "has_header": self.has_header,
             "skipped_lines": self.skipped_lines,
             "loaded_at": self.loaded_at,
@@ -156,6 +176,34 @@ def _read_sample(path: Path) -> bytes:
         return handle.read(_SAMPLE_BYTES)
 
 
+#: A text file may hold a few stray control bytes; this many (or more than 1 % of the sample)
+#: means the file is not text.
+_MAX_STRAY_CONTROLS = 4
+_NOT_TEXT = bytes(set(range(32)) - {9, 10, 13})
+
+
+def _control_bytes(sample: bytes) -> int:
+    """Number of C0 control bytes other than tab, line feed and carriage return."""
+    return len(sample) - len(sample.translate(None, _NOT_TEXT))
+
+
+def _utf16_without_bom(sample: bytes) -> str | None:
+    """``utf-16-le`` / ``utf-16-be`` when NUL bytes sit in one byte position only.
+
+    Mostly-ASCII text in UTF-16 has a NUL in every second byte. Anything else with
+    NUL bytes (a binary file) is left alone and refused by the caller.
+    """
+    if len(sample) < 4 or b"\x00" not in sample:
+        return None
+    even, odd = sample[0::2].count(0), sample[1::2].count(0)
+    pairs = len(sample) // 2
+    if odd >= 0.3 * pairs and even <= 0.02 * pairs:
+        return "utf-16-le"
+    if even >= 0.3 * pairs and odd <= 0.02 * pairs:
+        return "utf-16-be"
+    return None
+
+
 def detect_encoding(sample: bytes, complete: bool = True) -> str:
     """Detect a text encoding from a byte sample (BOM, UTF-8, then cp1252).
 
@@ -166,6 +214,9 @@ def detect_encoding(sample: bytes, complete: bool = True) -> str:
         return "utf-8-sig"
     if sample.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
         return "utf-16"
+    utf16 = _utf16_without_bom(sample)
+    if utf16:
+        return utf16
     for encoding in ("utf-8", "cp1252"):
         decoder = codecs.getincrementaldecoder(encoding)()
         try:
@@ -258,13 +309,54 @@ def read_csv(
             "and use several times that amount of memory."
         )
 
+    if encoding is not None:
+        try:
+            codecs.lookup(encoding)
+        except (LookupError, TypeError) as exc:
+            raise DataLoadError(f"Unknown encoding: {encoding!r}") from exc
     sample = _read_sample(file_path)
     detected = encoding or detect_encoding(sample, complete=len(sample) < _SAMPLE_BYTES)
-    text_sample = sample.decode(detected, errors="replace")
+    if encoding is None and not detected.startswith("utf-16"):
+        controls = _control_bytes(sample)
+        if controls > max(_MAX_STRAY_CONTROLS, len(sample) // 100):
+            raise DataLoadError(
+                f"{file_path.name} contains many control bytes ({controls} in the first "
+                f"{len(sample):,} bytes), so it does not look like a text file (it may be "
+                "binary or in an unusual encoding). Pass encoding=... if it is text."
+            )
+        nul_count = sample.count(b"\x00")
+        if nul_count:
+            info.warnings.append(
+                f"The file contains {nul_count} NUL byte(s) in its first "
+                f"{len(sample):,} bytes. They were kept in the values; run the 'Remove "
+                "invisible characters' cleaning operation to remove them."
+            )
+    text_sample = sample.decode(detected, errors="replace").lstrip("\ufeff")
+    # Excel writes "sep=;" as a first line to say which delimiter the file uses. It is an
+    # instruction, not data, so it is applied and left out of the table.
+    directive_skip = 0
+    directive_sep: str | None = None
+    first_line, _, remainder = text_sample.partition("\n")
+    directive = _SEP_DIRECTIVE.fullmatch(first_line.rstrip("\r"))
+    if directive:
+        directive_sep = directive.group(1)
+        directive_skip = 1
+        text_sample = remainder
     if not text_sample.strip():
         raise EmptyDatasetError(f"The file contains no data: {file_path.name}")
-    sep = delimiter or detect_delimiter(text_sample)
+    sep = delimiter or directive_sep or detect_delimiter(text_sample)
     info.delimiter = sep
+    if directive_skip:
+        if delimiter and delimiter != directive_sep:
+            info.warnings.append(
+                f"The file starts with 'sep={directive_sep}' but delimiter={delimiter!r} was "
+                "requested; the requested delimiter was used."
+            )
+        else:
+            info.warnings.append(
+                f"The first line 'sep={directive_sep}' was read as the delimiter declaration "
+                "and is not part of the data."
+            )
 
     first_rows = _first_rows(text_sample, sep)
     if header == "auto":
@@ -287,6 +379,7 @@ def read_csv(
         "na_values": list(na_values) if na_values is not None else None,
         "keep_default_na": keep_default_na,
         "nrows": nrows,
+        "skiprows": directive_skip or None,
         "index_col": False,
         "low_memory": False,
         "on_bad_lines": "warn" if on_bad_lines == "skip" else "error",
@@ -296,6 +389,7 @@ def read_csv(
     df: pd.DataFrame | None = None
     last_error: Exception | None = None
     skipped = 0
+    skipped_lines: list[int] = []
     for candidate in dict.fromkeys(candidates):
         try:
             with warnings.catch_warnings(record=True) as caught:
@@ -315,28 +409,38 @@ def read_csv(
         except LookupError as exc:
             raise DataLoadError(f"Unknown encoding: {candidate!r}") from exc
         except (OSError, ValueError) as exc:
-            raise DataLoadError(f"Could not read {file_path.name}: {exc}") from exc
+            raise DataLoadError(f"Could not read {file_path.name}: {safe_error_text(exc)}") from exc
         messages = [str(w.message) for w in caught if issubclass(w.category, Warning)]
         if any("loss of data" in m for m in messages):
             raise DataLoadError(
                 f"Malformed CSV in {file_path.name}: the first data row has more fields than "
                 "the header, so values would be lost. Fix the header or the row."
             )
-        skipped = sum(m.count("Skipping line") for m in messages)
+        skipped_lines = sorted(
+            {int(n) for m in messages for n in re.findall(r"Skipping line (\d+)", m)}
+        )
+        skipped = len(skipped_lines)
         if candidate != detected:
             info.warnings.append(
                 f"The file is not valid {detected}; it was decoded as {candidate}. "
                 "Pass encoding=... if characters look wrong."
             )
         info.encoding = candidate
+        if encoding is None and candidate == detected and candidate in ("cp1252", "latin-1"):
+            info.warnings.append(
+                f"The file is not valid UTF-8; it was decoded as {candidate}. "
+                "Pass encoding=... if characters look wrong."
+            )
         break
     if df is None:
         raise DataLoadError(f"Could not decode {file_path.name}: {last_error}")
 
     if skipped:
         info.skipped_lines = skipped
+        shown = ", ".join(map(str, skipped_lines[:20])) + (", ..." if skipped > 20 else "")
         info.warnings.append(
-            f"{skipped} malformed line(s) were skipped because on_bad_lines='skip'."
+            f"{skipped} malformed line(s) were skipped because on_bad_lines='skip' "
+            f"(file line numbers: {shown}). Their content was not loaded."
         )
 
     if has_header:
@@ -364,27 +468,68 @@ def _short_parser_message(exc: Exception) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _open_workbook(file_path: Path) -> Any:
-    # Imported lazily: openpyxl is only needed for Excel files.
-    from openpyxl import load_workbook  # noqa: PLC0415
-    from openpyxl.utils.exceptions import InvalidFileException  # noqa: PLC0415
-
+def _check_xlsx_archive(file_path: Path) -> None:
+    """Refuse workbooks whose ZIP index claims an implausible amount of data."""
     try:
-        return load_workbook(file_path, read_only=True, data_only=True)
-    except (zipfile.BadZipFile, InvalidFileException, KeyError, OSError, ValueError) as exc:
+        with zipfile.ZipFile(file_path) as archive:
+            members = archive.infolist()
+    except (zipfile.BadZipFile, OSError) as exc:
         raise DataLoadError(
             f"{file_path.name} is not a readable XLSX workbook (it may be damaged, "
             "password-protected or in the old .xls format)."
         ) from exc
+    total = sum(m.file_size for m in members)
+    if len(members) > MAX_XLSX_MEMBERS or total > MAX_XLSX_UNCOMPRESSED_BYTES:
+        raise DataLoadError(
+            f"{file_path.name} was refused: it contains {len(members):,} parts that would "
+            f"unpack to {total / 1024**3:.1f} GB, more than Baba's safety limit "
+            f"({MAX_XLSX_UNCOMPRESSED_BYTES / 1024**3:.0f} GB, {MAX_XLSX_MEMBERS:,} parts). "
+            "Export the data to CSV instead."
+        )
+    for member in members:
+        if (
+            member.file_size >= _RATIO_CHECK_FROM_BYTES
+            and member.file_size > MAX_XLSX_COMPRESSION_RATIO * max(member.compress_size, 1)
+        ):
+            raise DataLoadError(
+                f"{file_path.name} was refused: one part is compressed more than "
+                f"{MAX_XLSX_COMPRESSION_RATIO}x, which is typical of a ZIP bomb, not a workbook."
+            )
 
 
-def list_sheets(path: str | os.PathLike[str]) -> list[str]:
-    """Return the worksheet names of an XLSX workbook in workbook order."""
+def _open_workbook(file_path: Path) -> Any:
+    # Imported lazily: openpyxl is only needed for Excel files.
+    from openpyxl import load_workbook  # noqa: PLC0415
+
+    _check_xlsx_archive(file_path)
+    try:
+        return load_workbook(file_path, read_only=True, data_only=True)
+    except BABAError:
+        raise
+    except Exception as exc:  # openpyxl raises many types for damaged parts
+        raise DataLoadError(
+            f"{file_path.name} is not a readable XLSX workbook (it may be damaged or "
+            f"incomplete): {type(exc).__name__}."
+        ) from exc
+
+
+def list_sheets(path: str | os.PathLike[str], *, include_hidden: bool = True) -> list[str]:
+    """Return the worksheet names of an XLSX workbook in workbook order.
+
+    Hidden worksheets are included by default (use :func:`sheet_states` to see
+    which ones are hidden); pass ``include_hidden=False`` for visible sheets only.
+    """
+    states = sheet_states(path)
+    return [name for name, state in states.items() if include_hidden or state == "visible"]
+
+
+def sheet_states(path: str | os.PathLike[str]) -> dict[str, str]:
+    """Worksheet name -> ``"visible"``, ``"hidden"`` or ``"veryHidden"``, in workbook order."""
     file_path = _check_path(path)
     _check_excel_extension(file_path)
     workbook = _open_workbook(file_path)
     try:
-        return list(workbook.sheetnames)
+        return {ws.title: str(ws.sheet_state) for ws in workbook.worksheets}
     finally:
         workbook.close()
 
@@ -407,16 +552,31 @@ def read_excel(
 
     workbook = _open_workbook(file_path)
     try:
-        sheets = list(workbook.sheetnames)
+        states = {ws.title: str(ws.sheet_state) for ws in workbook.worksheets}
+        sheets = list(states)
+        hidden = [name for name, state in states.items() if state != "visible"]
         info.available_sheets = sheets
+        info.hidden_sheets = hidden
         if not sheets:
             raise EmptyDatasetError(f"{file_path.name} contains no worksheets.")
         if sheet is None:
-            sheet_name = sheets[0]
-            if len(sheets) > 1:
+            visible = [name for name in sheets if name not in hidden]
+            if not visible:
+                raise DataLoadError(
+                    f"Every worksheet in {file_path.name} is hidden. Choose one deliberately "
+                    f"with sheet=...; available sheets: {', '.join(sheets)}"
+                )
+            sheet_name = visible[0]
+            if len(visible) > 1:
                 info.warnings.append(
-                    f"The workbook has {len(sheets)} sheets; loaded the first one "
+                    f"The workbook has {len(visible)} sheets{' (visible)' if hidden else ''}; "
+                    f"loaded the first one "
                     f"({sheet_name!r}). Pass sheet=... to choose another."
+                )
+            if hidden:
+                info.warnings.append(
+                    f"The workbook has {len(hidden)} hidden sheet(s) ({', '.join(hidden)}) that "
+                    "were not loaded. Pass sheet=... to load one deliberately."
                 )
         elif isinstance(sheet, int):
             if not 0 <= sheet < len(sheets):
@@ -430,6 +590,11 @@ def read_excel(
                     f"Sheet {sheet!r} not found. Available sheets: {', '.join(sheets)}"
                 )
             sheet_name = sheet
+        if sheet_name in hidden:
+            info.warnings.append(
+                f"Sheet {sheet_name!r} is hidden in the workbook; it was loaded because you "
+                "selected it."
+            )
         worksheet = workbook[sheet_name]
         raw_header: list[Any] = []
         for row in worksheet.iter_rows(min_row=1, max_row=1, values_only=True):
@@ -447,10 +612,12 @@ def read_excel(
             keep_default_na=keep_default_na,
             nrows=nrows,
         )
-    except ValueError as exc:
-        raise DataLoadError(f"Could not read sheet {sheet_name!r}: {exc}") from exc
-    except (zipfile.BadZipFile, OSError, KeyError) as exc:
-        raise DataLoadError(f"{file_path.name} could not be read: {exc}") from exc
+    except BABAError:
+        raise
+    except Exception as exc:  # damaged parts raise many exception types
+        raise DataLoadError(
+            f"Could not read sheet {sheet_name!r} of {file_path.name}: {safe_error_text(exc)}"
+        ) from exc
 
     if df.shape[1] == 0:
         raise EmptyDatasetError(f"Sheet {sheet_name!r} in {file_path.name} is empty.")
@@ -524,10 +691,23 @@ def _check_path(path: str | os.PathLike[str]) -> Path:
             f"Expected a file path or a pandas DataFrame, got {type(path).__name__}."
         )
     file_path = Path(path).expanduser()
-    if not file_path.exists():
+    try:
+        exists = file_path.exists()
+        is_file = file_path.is_file()
+    except (OSError, ValueError) as exc:
+        raise DataLoadError(f"Cannot access {file_path}: {type(exc).__name__}.") from exc
+    if not exists:
         raise DataLoadError(f"File not found: {file_path}")
-    if not file_path.is_file():
+    if not is_file:
         raise DataLoadError(f"Not a file: {file_path}")
+    try:
+        with file_path.open("rb"):
+            pass
+    except PermissionError as exc:
+        raise DataLoadError(f"Permission denied reading {file_path}.") from exc
+    except OSError as exc:
+        reason = exc.strerror or type(exc).__name__
+        raise DataLoadError(f"Cannot read {file_path}: {reason}") from exc
     return file_path
 
 

@@ -5,10 +5,12 @@ from baba.gui.widgets.common import (
     DataFrameModel,
     FigureWidget,
     SummaryCard,
+    force_plain_text,
     make_table_view,
     section_label,
     set_frame,
     set_tone,
+    show_message,
     status_label,
 )
 
@@ -17,9 +19,11 @@ __all__ = [
     "DataFrameModel",
     "FigureWidget",
     "SummaryCard",
+    "force_plain_text",
     "make_table_view",
     "section_label",
     "set_frame",
     "set_tone",
+    "show_message",
     "status_label",
 ]

@@ -28,12 +28,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from baba import _json
 from baba.cleaning import CleaningOperation, CleaningPlan, available_operations, get_operation
 from baba.cleaning.engine import CleaningResult
 from baba.exceptions import CleaningError
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
-from baba.gui.widgets import make_table_view, section_label, set_frame, set_tone, status_label
+from baba.gui.widgets import (
+    make_table_view,
+    section_label,
+    set_frame,
+    set_tone,
+    show_message,
+    status_label,
+)
 
 MISSING_ALTERNATIVES = [
     "impute_median",
@@ -128,7 +136,7 @@ class AddOperationDialog(QDialog):
         params = dict(spec.defaults)
         for name in spec.required_params:
             params.setdefault(name, None)
-        self.params.setPlainText(json.dumps(params, indent=1))
+        self.params.setPlainText(_json.dumps(params, indent=1))
 
     def selected_columns(self) -> list[str]:
         return [
@@ -290,7 +298,7 @@ class CleaningPage(Page):
             holder.setData(Qt.ItemDataRole.UserRole, op.op_id)
             self.approval_table.setItem(row, 1, holder)
             self.approval_table.setItem(row, 2, _item(", ".join(op.columns)))
-            self.approval_table.setItem(row, 3, _item(json.dumps(op.params, default=str), True))
+            self.approval_table.setItem(row, 3, _item(_json.dumps(op.params), True))
             self.approval_table.setItem(row, 4, _item(op.rationale))
             self.approval_table.setItem(row, 5, _item(op.risks))
         for table in (self.safe_table, self.approval_table):
@@ -316,7 +324,7 @@ class CleaningPage(Page):
         self.plan.operations[index] = replacement
         for row in range(self.approval_table.rowCount()):
             if _cell(self.approval_table, row, 1).data(Qt.ItemDataRole.UserRole) == op_id:
-                _cell(self.approval_table, row, 3).setText(json.dumps(replacement.params))
+                _cell(self.approval_table, row, 3).setText(_json.dumps(replacement.params))
 
     def add_operation(self) -> None:
         if self.state.engine is None:
@@ -326,7 +334,7 @@ class CleaningPage(Page):
             try:
                 op = dialog.build()
             except CleaningError as exc:
-                QMessageBox.warning(self, "Invalid operation", str(exc))
+                show_message(self, QMessageBox.Icon.Warning, "Invalid operation", str(exc))
                 continue
             self.plan.operations.append(op)
             self._fill_tables()
@@ -364,7 +372,7 @@ class CleaningPage(Page):
         try:
             plan = self._sync_from_tables(include_approval)
         except CleaningError as exc:
-            QMessageBox.warning(self, "Check the operations", str(exc))
+            show_message(self, QMessageBox.Icon.Warning, "Check the operations", str(exc))
             return
         if not plan.operations:
             QMessageBox.information(self, "Nothing to run", "No operations are selected.")
@@ -392,18 +400,23 @@ class CleaningPage(Page):
         outcome, new_plan = result
         summary = outcome.summary()
         self.result_label.setText(
-            f"{summary['succeeded']} succeeded, {summary['failed']} failed. Rows "
+            f"{summary['succeeded']} succeeded, {summary['no_change']} made no changes, "
+            f"{summary['failed']} failed. Rows "
             f"{summary['rows_before']:,} → {summary['rows_after']:,}; columns "
             f"{summary['columns_before']} → {summary['columns_after']}."
         )
-        set_tone(self.result_label, "error" if outcome.failed else "success")
+        no_effect = bool(outcome.no_change) and not outcome.succeeded
+        set_tone(
+            self.result_label, "error" if outcome.failed else "warning" if no_effect else "success"
+        )
         set_frame(self.results, outcome.to_frame())
         self.set_plan(new_plan)
         self._seen_version = (id(self.state.engine), self.engine.version)
         self.state.notify_data_changed()
         if outcome.failed:
-            QMessageBox.warning(
+            show_message(
                 self,
+                QMessageBox.Icon.Warning,
                 "Some operations failed",
                 "\n".join(f"{r.operation}: {r.error}" for r in outcome.failed),
             )

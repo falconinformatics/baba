@@ -52,6 +52,23 @@ def _pick_font() -> str:
 
 
 FONT_FAMILY = _pick_font()
+
+
+def _pick_title_weight(family: str) -> str:
+    """ "semibold" where the font has it (Segoe UI), else "bold".
+
+    Asking for a weight the font lacks makes Matplotlib log "findfont: Failed to find font
+    weight semibold" (DejaVu Sans, the Linux default, has only regular and bold). Choosing
+    from the installed fonts avoids the message without hiding any real logging.
+    """
+    has = any(
+        f.name == family and f.weight in (600, "semibold", "demibold")
+        for f in matplotlib.font_manager.fontManager.ttflist
+    )
+    return "semibold" if has else "bold"
+
+
+TITLE_WEIGHT = _pick_title_weight(FONT_FAMILY)
 #: Diverging map: classic blue (negative) through neutral grey to burnt orange (positive).
 DIVERGING = matplotlib.colors.LinearSegmentedColormap.from_list("baba_diverging", theme.DIVERGING)
 #: Brand shade ramp (sky -> blue -> navy) for colouring bars and points by value.
@@ -95,6 +112,9 @@ def apply_theme(fig: Figure, grid: Literal["x", "y", "both"] | None = "y") -> Fi
     """
     for text in fig.findobj(matplotlib.text.Text):
         text.set_fontfamily(FONT_FAMILY)
+        # Column names and category values are data, not Matplotlib math markup: a name
+        # such as "$x$" is shown as written, and "$\frac{1}$" no longer raises when drawn.
+        text.set_parse_math(False)
     for ax in fig.axes:
         if not ax.axison:
             continue
@@ -107,7 +127,7 @@ def apply_theme(fig: Figure, grid: Literal["x", "y", "both"] | None = "y") -> Fi
         ax.yaxis.label.set_color(SUBTLE)
         ax.title.set_color(INK)
         ax.title.set_fontsize(11)
-        ax.title.set_fontweight("semibold")
+        ax.title.set_fontweight(TITLE_WEIGHT)
         if grid and not is_image and ax.get_label() != "<colorbar>":
             ax.set_axisbelow(True)
             ax.grid(True, axis=grid, color=GRID, linewidth=0.9)
@@ -118,7 +138,7 @@ def apply_theme(fig: Figure, grid: Literal["x", "y", "both"] | None = "y") -> Fi
 def _message(fig: Figure, text: str) -> Figure:
     ax = fig.add_subplot()
     ax.axis("off")
-    ax.text(0.5, 0.5, text, ha="center", va="center", wrap=True, color=SUBTLE)
+    ax.text(0.5, 0.5, text, ha="center", va="center", wrap=True, color=SUBTLE, parse_math=False)
     return fig
 
 
@@ -372,8 +392,12 @@ def figure_to_base64(fig: Figure, dpi: int = 90) -> str:
     buffer = io.BytesIO()
     with warnings.catch_warnings():
         # Fonts lacking glyphs (e.g. CJK labels) render boxes; the values are still
-        # shown correctly in the report's tables, so the warning is only noise.
-        warnings.filterwarnings("ignore", message="Glyph .* missing from font")
+        # shown correctly in the report's tables, so the warning is only noise. Only this
+        # one message is silenced: every other warning and every error still surfaces.
+        warnings.filterwarnings(
+            "ignore", message=r"Glyph \d+ .*missing from font", category=UserWarning
+        )
+        warnings.filterwarnings("ignore", message=r"Matplotlib currently does not support .*")
         fig.savefig(buffer, format="png", dpi=dpi)
     return base64.b64encode(buffer.getvalue()).decode("ascii")
 

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHeaderView,
     QLabel,
+    QMessageBox,
     QSizePolicy,
     QTableView,
     QVBoxLayout,
@@ -35,6 +36,30 @@ def set_tone(widget: QWidget, tone: str | None) -> None:
     style = widget.style()
     style.unpolish(widget)
     style.polish(widget)
+
+
+def show_message(parent: QWidget | None, icon: QMessageBox.Icon, title: str, text: str) -> None:
+    """A message box that shows ``text`` literally.
+
+    ``QMessageBox`` renders anything that looks like HTML as HTML; messages here can contain
+    column names from the user's data, so they are shown as plain text.
+    """
+    box = QMessageBox(icon, title, text, QMessageBox.StandardButton.Ok, parent)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.exec()
+
+
+def force_plain_text(root: QWidget) -> None:
+    """Show every automatic-format label under ``root`` as plain text.
+
+    A ``QLabel`` renders text that looks like HTML as HTML. Labels here display column
+    names, file names and messages derived from the user's data, so none of them should be
+    interpreted as markup. Labels that explicitly ask for rich text (the About page links,
+    built only from fixed addresses) are left alone.
+    """
+    for label in root.findChildren(QLabel):
+        if label.textFormat() == Qt.TextFormat.AutoText:
+            label.setTextFormat(Qt.TextFormat.PlainText)
 
 
 def status_label(text: str = "") -> QLabel:
