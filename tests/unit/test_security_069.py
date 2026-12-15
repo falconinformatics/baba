@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
@@ -49,7 +50,15 @@ def test_nul_before_a_formula_is_detected_and_csv_is_protected(tmp_path: Path) -
     # must not hide a formula.
     assert is_formula_risk("\x00=1+1")
     target = tmp_path / "zero_byte.csv"
-    export_dataframe(pd.DataFrame({"a": ["\x00=1+1"]}), target)
+    frame = pd.DataFrame({"a": ["\x00=1+1"]})
+    if sys.version_info < (3, 11):
+        # The csv module of Python 3.10 cannot write NUL at all; Baba reports that clearly.
+        with pytest.raises(ExportError, match="control characters"):
+            export_dataframe(frame, target)
+        assert not target.exists()
+        assert not list(tmp_path.glob(".baba-*"))
+        return
+    export_dataframe(frame, target)
     assert target.read_text(encoding="utf-8").splitlines()[1].startswith("'")
 
 
@@ -66,11 +75,16 @@ def test_non_text_is_never_flagged(value: object) -> None:
 # --- CSV ---------------------------------------------------------------------------------
 
 
+# A bare carriage return is not quoted by older Python versions when the file uses LF line
+# ends, and a reader then starts a new row at it, so it is checked in the raw file below.
+READABLE = [p for p in PAYLOADS if "\r" not in p]
+
+
 def _frame() -> pd.DataFrame:
     return pd.DataFrame(
         {
-            "=bad_header": PAYLOADS,
-            "amount": [-1.5] * len(PAYLOADS),
+            "=bad_header": READABLE,
+            "amount": [-1.5] * len(READABLE),
         }
     )
 
@@ -80,11 +94,17 @@ def test_csv_export_neutralises_formulas_in_values_and_headers(tmp_path: Path) -
     result = b.export(tmp_path / "out.csv")
     written = pd.read_csv(tmp_path / "out.csv", keep_default_na=False, dtype=str)
     assert written.columns[0] == "'=bad_header"
+    assert len(written) == len(READABLE)
     assert all(value.startswith("'") for value in written.iloc[:, 0])
     # the original text is intact after the apostrophe
-    assert [v[1:] for v in written.iloc[:, 0]] == PAYLOADS
+    assert [v[1:] for v in written.iloc[:, 0]] == READABLE
     assert any("protected" in w for w in result.warnings)
     assert not any("1+1" in w for w in result.warnings)  # warnings never quote values
+
+
+def test_csv_export_protects_a_value_that_starts_with_a_carriage_return(tmp_path: Path) -> None:
+    export_dataframe(pd.DataFrame({"a": ["\r=1+1"]}), tmp_path / "cr.csv")
+    assert b"'\r=1+1" in (tmp_path / "cr.csv").read_bytes()
 
 
 def test_csv_export_keeps_negative_numbers_and_numeric_text(tmp_path: Path) -> None:
