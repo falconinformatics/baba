@@ -21,7 +21,7 @@ from baba import BABA, CleaningPlan
 from baba.cleaning.base import OPERATIONS
 from baba.eda.inference import python_value_types, string_values
 from baba.exceptions import CleaningError, DataLoadError
-from baba.io.exporter import _risky_mask, is_formula_risk
+from baba.io.exporter import _risky_mask, export_dataframe, is_formula_risk
 from baba.quality.checks import CheckContext, run_quality_checks
 from baba.validation.checks import dataset_metrics, validate_cleaning
 
@@ -52,11 +52,97 @@ def test_default_safe_cleaning_of_nul_text_keeps_every_row_its_own_value() -> No
 def test_formula_protection_catches_a_nul_prefixed_formula_next_to_empty_text(
     tmp_path: Path,
 ) -> None:
-    b = BABA(data=pd.DataFrame({"t": ["", "\x00=HYPERLINK(1)", "plain"]}))
+    source = pd.DataFrame({"t": ["", "\x00=HYPERLINK(1)", "plain"]})
+    b = BABA(data=source)
     out = tmp_path / "o.csv"
     result = b.export(out)
-    assert result.warnings
-    assert "'\x00=HYPERLINK(1)" in out.read_text(encoding="utf-8")
+    # The formula behind the NUL is caught and protected; NUL itself cannot be stored in
+    # CSV (Python 3.10's csv module refuses it), so it is removed at the export boundary.
+    # Every other row is written unchanged, and the output is the same on every Python.
+    assert out.read_text(encoding="utf-8").splitlines() == ["t", '""', "'=HYPERLINK(1)", "plain"]
+    assert any("NUL" in w for w in result.warnings)
+    assert any("protected" in w for w in result.warnings)
+    assert "HYPERLINK" not in " ".join(result.warnings)  # counts only, never values
+    assert source["t"].tolist() == ["", "\x00=HYPERLINK(1)", "plain"]  # caller's data
+    assert b.data["t"].tolist() == ["", "\x00=HYPERLINK(1)", "plain"]  # working copy
+    assert not list(tmp_path.glob(".baba-*"))
+
+
+def test_csv_export_removes_nul_from_cells_headers_and_row_labels(tmp_path: Path) -> None:
+    source = pd.DataFrame(
+        {"na\x00me": ["a\x00b", "\x00\x00", None, "clean"], "n": [1, 2, 3, 4]},
+        index=pd.Index(["r\x001", "r2", "r3", "r4"], name="row"),
+    )
+    before = source.copy(deep=True)
+    out = tmp_path / "labels.csv"
+    result = export_dataframe(source, out, index=True)
+    assert out.read_text(encoding="utf-8").splitlines() == [
+        "row,name,n",
+        "r1,ab,1",
+        "r2,,2",  # empty text: the csv module quotes it only when it is the only field
+        "r3,,3",
+        "r4,clean,4",
+    ]
+    assert result.warnings == [
+        "2 text cell(s) and 2 column header(s)/row label(s) contained NUL characters, which "
+        "CSV cannot store; they were removed in the exported file (the data in Baba is "
+        "unchanged)."
+    ]
+    pd.testing.assert_frame_equal(source, before)
+
+
+@pytest.mark.parametrize("dtype", [object, "string", "category"])
+def test_nul_removal_works_for_every_text_dtype(tmp_path: Path, dtype: object) -> None:
+    # Values differ before their first NUL: pandas 2.x would merge "\x00a" and "\x00b"
+    # while building a categorical, before any export code runs.
+    source = pd.DataFrame({"t": pd.Series(["\x00@SUM(A1)", "ok", "x\x00y"], dtype=dtype)})
+    out = tmp_path / "dtype.csv"
+    export_dataframe(source, out)
+    assert out.read_text(encoding="utf-8").splitlines() == ["t", "'@SUM(A1)", "ok", "xy"]
+
+
+def test_nul_is_removed_even_when_formula_protection_is_off(tmp_path: Path) -> None:
+    out = tmp_path / "trusted.csv"
+    result = export_dataframe(pd.DataFrame({"t": ["\x00=1+1", "x"]}), out, protect_formulas=False)
+    assert out.read_text(encoding="utf-8").splitlines() == ["t", "=1+1", "x"]
+    assert len(result.warnings) == 1 and "NUL" in result.warnings[0]
+
+
+def test_csv_export_preserves_ordinary_values_exactly(tmp_path: Path) -> None:
+    source = pd.DataFrame(
+        {
+            "text": [
+                "Zoë – 日本語 🙂",
+                "line one\nline two",
+                "a,b;c|d",
+                'say "hi"',
+                "tab\tinside",
+                "  padded  ",
+            ],
+            "control": ["\x01start", "bell\x07", "x", "y", "z", "w"],
+            "number": [-5.5, 0.0, 1e-9, 2.25, -1.0, 3.0],
+            "integer": [-3, 0, 1, 2, 3, 4],
+            "negative_text": ["-5", "+3.2", "1e5", "-0", "7", "8"],
+        }
+    )
+    before = source.copy(deep=True)
+    out = tmp_path / "plain.csv"
+    result = export_dataframe(source, out)
+    assert result.warnings == []  # nothing needed protecting or removing
+    back = pd.read_csv(out, dtype={"negative_text": str}, keep_default_na=False)
+    pd.testing.assert_frame_equal(back, source)
+    pd.testing.assert_frame_equal(source, before)
+
+
+def test_a_cleaning_log_with_nul_in_parameters_exports(tmp_path: Path) -> None:
+    b = BABA(data=pd.DataFrame({"t": ["a", None, "c"]}))
+    plan = CleaningPlan()
+    plan.add("fill_value", ["t"], value="\x00=1+1").approve()
+    b.clean(plan)
+    out = tmp_path / "log.csv"
+    b.export_cleaning_log(out)
+    text = out.read_text(encoding="utf-8")
+    assert "\x00" not in text
 
 
 # ---------------------------------------------------------------------------

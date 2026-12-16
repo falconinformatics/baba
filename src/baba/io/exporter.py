@@ -10,6 +10,11 @@ return) is neutralised on export. CSV text gets a leading apostrophe; in XLSX th
 value is stored unchanged as an explicit string with the "quote prefix" cell
 style. Numbers (including negative ones) and dates are never touched. Disable
 this with ``protect_formulas=False`` only for data you trust.
+
+NUL characters cannot be stored portably in CSV (Python 3.10's csv module refuses them,
+and spreadsheet programs truncate or mangle them), so CSV exports remove them from text
+cells, column headers and row labels before formula protection runs, and report how many
+were changed. XLSX cannot store NUL either; there the export stops with a clear error.
 """
 
 from __future__ import annotations
@@ -280,6 +285,73 @@ def _risky_positions(df: pd.DataFrame, index: bool) -> list[tuple[int, int]]:
     return found
 
 
+NUL = "\x00"
+
+
+def _without_nul(value: object) -> object:
+    return value.replace(NUL, "") if isinstance(value, str) and NUL in value else value
+
+
+def _strip_nul(df: pd.DataFrame, index: bool) -> tuple[pd.DataFrame, int, int]:
+    """Remove NUL characters from text cells, headers and (optionally) index labels.
+
+    Returns the frame to write (``df`` itself when nothing needed to change), the number
+    of cells changed and the number of headers/labels changed. ``df`` is never modified.
+    """
+    out = df
+    cells = 0
+    for position in range(df.shape[1]):
+        series = df.iloc[:, position]
+        if not (
+            series.dtype == object
+            or isinstance(series.dtype, (pd.StringDtype, pd.CategoricalDtype))
+            or pd.api.types.is_string_dtype(series.dtype)
+        ):
+            continue
+        values = series.astype(object).tolist()
+        # A plain Python check: pandas' C string routines compare text only up to a NUL.
+        hits = [i for i, v in enumerate(values) if isinstance(v, str) and NUL in v]
+        if not hits:
+            continue
+        if out is df:
+            out = df.copy()
+        fixed = series.astype(object).copy()
+        for i in hits:
+            fixed.iat[i] = values[i].replace(NUL, "")
+        out.isetitem(position, fixed)
+        cells += len(hits)
+    labels = 0
+    names = [_without_nul(c) for c in df.columns]
+    changed = sum(1 for a, b in zip(df.columns, names, strict=True) if a is not b)
+    if changed:
+        if out is df:
+            out = df.copy()
+        out.columns = pd.Index(names)
+        labels += changed
+    if index and not isinstance(df.index, pd.MultiIndex):
+        new_index = [_without_nul(v) for v in df.index]
+        flagged = sum(1 for a, b in zip(df.index, new_index, strict=True) if a is not b)
+        if flagged:
+            if out is df:
+                out = df.copy()
+            out.index = pd.Index(new_index, name=df.index.name)
+            labels += flagged
+    return out, cells, labels
+
+
+def _nul_note(cells: int, labels: int) -> str:
+    parts = []
+    if cells:
+        parts.append(f"{cells} text cell(s)")
+    if labels:
+        parts.append(f"{labels} column header(s)/row label(s)")
+    return (
+        " and ".join(parts)
+        + " contained NUL characters, which CSV cannot store; they were removed in the "
+        "exported file (the data in Baba is unchanged)."
+    )
+
+
 def _protection_note(cells: int, labels: int) -> str:
     parts = []
     if cells:
@@ -331,9 +403,12 @@ def export_dataframe(
     fmt = (file_format or target.suffix.lstrip(".")).lower()
     warnings: list[str] = []
     if fmt == "csv":
-        frame = df
+        # Sanitise first, so formula protection checks exactly the text that is written.
+        frame, nul_cells, nul_labels = _strip_nul(df, index)
+        if nul_cells or nul_labels:
+            warnings.append(_nul_note(nul_cells, nul_labels))
         if protect_formulas:
-            frame, cells, labels = _protect_frame(df, index)
+            frame, cells, labels = _protect_frame(frame, index)
             if cells or labels:
                 warnings.append(_protection_note(cells, labels))
         _atomic_write(target, lambda p: frame.to_csv(p, index=index, encoding="utf-8"))

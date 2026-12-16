@@ -19,6 +19,11 @@ Not yet released.
   compares text only up to the first NUL character, so `"x"` and `"x\x00y"`, or `""` and
   `"\x00secret"`, were treated as the same value and one could silently overwrite the other,
   including in the default safe clean. Values are now compared exactly.
+- **CSV export failed on Python 3.10 for text containing a NUL character** (for example a
+  NUL-prefixed formula), because Python 3.10's csv module cannot write NUL; on Python 3.11+
+  the NUL was written into the file. CSV exports now remove NUL from cells, headers and row
+  labels on every Python version, then apply formula protection to the text actually written,
+  and report how many cells were changed. The data in Baba is not changed.
 - `treat_outliers` with `action="clip"` turned an integer column into floats even when nothing
   was clipped, and turned `inf` into the finite bound. Columns without outliers are now left
   untouched, and infinite values are no longer treated as outliers (a warning suggests

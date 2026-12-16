@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
@@ -46,20 +45,17 @@ def test_dangerous_text_is_detected(value: str) -> None:
 
 
 def test_nul_before_a_formula_is_detected_and_csv_is_protected(tmp_path: Path) -> None:
-    # NUL can not be stored in XLSX at all (that raises a clear ExportError); in CSV it
-    # must not hide a formula.
+    # NUL can not be stored in XLSX at all (that raises a clear ExportError). CSV exports
+    # remove it (0.8.9; Python 3.10's csv module cannot write it), and it must never hide
+    # a formula: the same result on every Python version.
     assert is_formula_risk("\x00=1+1")
     target = tmp_path / "zero_byte.csv"
     frame = pd.DataFrame({"a": ["\x00=1+1"]})
-    if sys.version_info < (3, 11):
-        # The csv module of Python 3.10 cannot write NUL at all; Baba reports that clearly.
-        with pytest.raises(ExportError, match="control characters"):
-            export_dataframe(frame, target)
-        assert not target.exists()
-        assert not list(tmp_path.glob(".baba-*"))
-        return
     export_dataframe(frame, target)
-    assert target.read_text(encoding="utf-8").splitlines()[1].startswith("'")
+    text = target.read_text(encoding="utf-8")
+    assert text.splitlines()[1] == "'=1+1"
+    assert "\x00" not in text
+    assert not list(tmp_path.glob(".baba-*"))
 
 
 @pytest.mark.parametrize("value", SAFE_TEXT)
