@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "baba"
-description = "A Python library and desktop application for exploratory data analysis, data quality assessment, controlled data cleaning, validation and reporting."
+description = "Make Data Trustworthy. Make Data Reliable."
 dynamic = ["version"]
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,7 +15,7 @@ authors = [
     { name = "Syeda Zoya" },
     { name = "Juveria Talha" },
     { name = "Insiya Maryam" },
-    { name = "RajuKumar Allam" },
+    { name = "Raju Kumar Allam" },
     { name = "Sasi Kumar A" },
 ]
 maintainers = [{ name = "Falcon Informatics", email = "info@falconinformatics.com" }]
@@ -53,6 +53,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Information Analysis",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Typing :: Typed",
@@ -84,7 +85,6 @@ dev = [
 
 [project.scripts]
 baba = "baba.gui.main:main"
-baba-gui = "baba.gui.main:main"  # alias kept for compatibility with 0.6.1
 
 [project.urls]
 Homepage = "https://falconinformatics.com/"

@@ -15,7 +15,11 @@ class Page(QWidget):
     title = "Page"
     #: Shorter label for the sidebar (defaults to ``title``).
     nav_title = ""
+    #: Sidebar icon: an SVG file in ``baba.gui.resources`` (none when empty).
+    nav_icon = ""
     subtitle = ""
+    #: Show ``subtitle`` under the page title. It is always the sidebar tooltip.
+    show_subtitle = True
     requires_data = True
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
@@ -44,7 +48,7 @@ class Page(QWidget):
             row.addWidget(heading, 0, Qt.AlignmentFlag.AlignVCenter)
             row.addStretch(1)
             header_layout.addLayout(row)
-        if self.subtitle:
+        if self.subtitle and self.show_subtitle:
             sub = QLabel(self.subtitle)
             sub.setObjectName("pageSubtitle")
             sub.setWordWrap(True)

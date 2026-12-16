@@ -10,9 +10,10 @@ import pandas as pd
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QResizeEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QBoxLayout,
     QFrame,
     QGraphicsDropShadowEffect,
     QGridLayout,
@@ -207,29 +208,40 @@ class FigureWidget(QWidget):
         self._canvas: FigureCanvasQTAgg | None = None
         self.setMinimumHeight(260)
 
-    def set_figure(self, figure: Figure) -> None:
+    def _drop_canvas(self) -> None:
         if self._canvas is not None:
             self._layout.removeWidget(self._canvas)
+            # hidden at once: deleteLater alone leaves the old chart painted until the
+            # event loop gets to it, so two charts could show on top of each other
+            self._canvas.hide()
             self._canvas.deleteLater()
+            self._canvas = None
+
+    def set_figure(self, figure: Figure) -> None:
+        self._drop_canvas()
         self._canvas = FigureCanvasQTAgg(figure)
         self._canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self._layout.addWidget(self._canvas)
         self._canvas.draw_idle()
 
     def clear(self) -> None:
-        if self._canvas is not None:
-            self._layout.removeWidget(self._canvas)
-            self._canvas.deleteLater()
-            self._canvas = None
+        self._drop_canvas()
 
 
 class SummaryCard(QFrame):
+    """A compact tile: the name on the left and the value on the right, on one line.
+
+    When the tile is too narrow for both on one line (a small window), the name goes above
+    the value instead, so neither is cut off.
+    """
+
     def __init__(self, title: str, value: str = "-", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("card")
-        layout = QVBoxLayout(self)
+        self._layout = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
+        layout = self._layout
         layout.setContentsMargins(16, 12, 16, 12)
-        layout.setSpacing(2)
+        layout.setSpacing(12)
         shadow = QGraphicsDropShadowEffect(self)
         shadow.setBlurRadius(18)
         shadow.setOffset(0, 3)
@@ -239,13 +251,60 @@ class SummaryCard(QFrame):
         self.setGraphicsEffect(shadow)
         self.value_label = QLabel(value)
         self.value_label.setObjectName("cardValue")
+        self.value_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.title_label = QLabel(title)
         self.title_label.setObjectName("cardTitle")
-        layout.addWidget(self.value_label)
-        layout.addWidget(self.title_label)
+        self.title_label.setWordWrap(True)  # wraps rather than clips in a narrow window
+        layout.addWidget(self.title_label, 1, Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self.value_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._one_line_value_font = QFont(self.value_label.font())
+
+    @property
+    def one_line(self) -> bool:
+        """Whether the name and value are side by side (``False``: name above value)."""
+        return self._layout.direction() == QBoxLayout.Direction.LeftToRight
+
+    def _one_line_width(self) -> int:
+        """Width needed to show the name and the value side by side without clipping.
+
+        Always measured with the one-line value font (stacked tiles use a smaller one),
+        so the tile does not flip back and forth between the two arrangements.
+        """
+        for label in (self.title_label, self.value_label):
+            label.ensurePolished()  # stylesheet fonts apply only after polishing
+        if self.one_line:
+            self._one_line_value_font = QFont(self.value_label.font())
+        title = self.title_label.fontMetrics().horizontalAdvance(self.title_label.text())
+        value = QFontMetrics(self._one_line_value_font).horizontalAdvance(self.value_label.text())
+        # margins and spacing of the one-line arrangement (see _arrange)
+        return title + value + 16 + 16 + 12 + 4
+
+    def _arrange(self) -> None:
+        one_line = self.width() >= self._one_line_width()
+        if one_line == self.one_line:
+            return
+        self._layout.setDirection(
+            QBoxLayout.Direction.LeftToRight if one_line else QBoxLayout.Direction.TopToBottom
+        )
+        # Stacked tiles use tighter margins and a smaller value (style.qss), so they stay
+        # about as short as one-line tiles.
+        if one_line:
+            self._layout.setContentsMargins(16, 12, 16, 12)
+            self._layout.setSpacing(12)
+        else:
+            self._layout.setContentsMargins(14, 5, 14, 5)
+            self._layout.setSpacing(0)
+        side = Qt.AlignmentFlag.AlignRight if one_line else Qt.AlignmentFlag.AlignLeft
+        self.value_label.setAlignment(side | Qt.AlignmentFlag.AlignVCenter)
+        set_tone(self.value_label, None if one_line else "stacked")
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._arrange()
 
     def set_value(self, value: str) -> None:
         self.value_label.setText(value)
+        self._arrange()
 
 
 class CardGrid(QWidget):

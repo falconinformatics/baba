@@ -40,6 +40,9 @@ else:
     # constructed when native_frame_supported() confirms the Windows Qt platform.
     from ctypes import CDLL as _WindowsDLL
 
+#: Size of the application icon in the title bar, and its gap to the title text.
+TITLE_BAR_ICON = 28
+TITLE_BAR_ICON_GAP = 6
 #: Height of the custom title bar in device-independent pixels.
 TITLE_BAR_HEIGHT = 44
 _BUTTON_WIDTH = 46
@@ -144,7 +147,7 @@ class TitleBar(QWidget):
         # The official icon in its original dark artwork, directly on the light bar.
         self.icon = QLabel()
         self.icon.setObjectName("titleBarIcon")
-        self.icon.setFixedSize(26, 26)
+        self.icon.setFixedSize(TITLE_BAR_ICON + 2, TITLE_BAR_ICON + 2)
         self.icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.icon.setPixmap(icon)
         self.title = QLabel(window.windowTitle())
@@ -153,7 +156,7 @@ class TitleBar(QWidget):
         self.title.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignVCenter)
-        layout.addSpacing(12)
+        layout.addSpacing(TITLE_BAR_ICON_GAP)
         layout.addWidget(self.title, 1)
         self.minimize_button = TitleButton("minimize")
         self.maximize_button = TitleButton("maximize")

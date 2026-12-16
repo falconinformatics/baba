@@ -64,6 +64,10 @@ def contrast_ratio(foreground: str, background: str) -> float:
 # ---------------------------------------------------------------------------
 # Design tokens
 # ---------------------------------------------------------------------------
+#: Status green (success messages and action buttons) and its pale background.
+SUCCESS = "#1E7A4C"
+SUCCESS_SOFT = "#E5F2EB"
+
 TOKENS: dict[str, str] = {
     # Surfaces
     "bg_app": mix(GREY, WHITE, 0.62),  # window canvas
@@ -87,6 +91,9 @@ TOKENS: dict[str, str] = {
     "selected_soft": mix(SKY, WHITE, 0.55),
     "hover": mix(SKY, WHITE, 0.72),
     "link": BLUE,
+    # Column / method pickers (sky blue, Analyze > Scatter)
+    "picker_bg": mix(SKY, WHITE, 0.45),
+    "picker_border": BLUE,
     # Window title bar (Windows): light grey with a soft top-to-bottom sheen
     "title_bar_top": mix(GREY, WHITE, 0.72),
     "title_bar_bottom": mix(GREY, WHITE, 0.2),
@@ -101,14 +108,25 @@ TOKENS: dict[str, str] = {
     "sidebar_text": mix(GREY, WHITE, 0.4),
     "sidebar_text_muted": mix(NAVY, WHITE, 0.55),
     "sidebar_hover": mix(NAVY, WHITE, 0.09),
-    "sidebar_active": BLUE,
+    # selected item: a pale sky-blue pill with navy text and icon
+    "sidebar_active": mix(SKY, WHITE, 0.62),
+    "sidebar_active_text": NAVY,
+    "brand_on_sidebar": WHITE,  # logo and tagline directly on the navy sidebar
     "sidebar_rule": mix(NAVY, WHITE, 0.16),
     # Status
     "warning": ORANGE,
     "warning_text": mix(ORANGE, NAVY, 0.18),
     "warning_soft": mix(ORANGE, WHITE, 0.88),
-    "success": "#1E7A4C",
-    "success_soft": "#E5F2EB",
+    "success": SUCCESS,
+    "success_soft": SUCCESS_SOFT,
+    # Action buttons (Open a file, Run validation, Plot, Run ... operations, Export
+    # everything): drawn like the green "passed" message, with slightly deeper text
+    "action_bg": SUCCESS_SOFT,
+    "action_text": mix(SUCCESS, NAVY, 0.3),
+    "action_border": mix(SUCCESS, WHITE, 0.55),
+    "action_edge": SUCCESS,
+    "action_hover": mix(SUCCESS, WHITE, 0.8),
+    "action_pressed": mix(SUCCESS, WHITE, 0.72),
     "error": "#B3261E",
     "error_soft": "#F8E4E2",
     "info": BLUE,

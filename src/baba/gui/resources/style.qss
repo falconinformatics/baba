@@ -31,12 +31,11 @@ QLabel#titleBarText {
 
 /* ---------- Sidebar (deep navy) ---------- */
 QWidget#sidebar { background: ${sidebar}; }
-QWidget#brandBox {
-    background: ${bg_surface}; border-radius: 10px;
-}
+/* Logo and tagline in white directly on the navy (no plate). */
+QWidget#brandBox { background: transparent; }
 QLabel#brandMark { background: transparent; }
 QLabel#brandTagline {
-    color: ${text}; font-size: 8.5pt; font-weight: 600; background: transparent;
+    color: ${brand_on_sidebar}; font-size: 10pt; font-weight: 600; background: transparent;
 }
 QLabel#brandSub {
     color: ${text_secondary}; font-size: 8pt; background: transparent;
@@ -46,13 +45,15 @@ QLabel#sidebarFooter { color: ${sidebar_text_muted}; font-size: 8pt; background:
 
 QListWidget#nav {
     background: transparent; border: none; outline: none;
-    color: ${sidebar_text}; font-size: 10.5pt;
+    color: ${sidebar_text}; font-size: 12pt;
 }
+/* Row heights are set by the window so the list fills the sidebar; the margin leaves
+   a small gap between the rounded highlights. */
 QListWidget#nav::item {
-    padding: 9px 14px; margin: 1px 12px; border-radius: 6px; border: none;
+    padding: 0px 14px; margin: 3px 10px; border-radius: 8px; border: none;
 }
 QListWidget#nav::item:hover:!selected { background: ${sidebar_hover}; color: ${text_on_primary}; }
-QListWidget#nav::item:selected { background: ${sidebar_active}; color: ${text_on_primary}; font-weight: 600; }
+QListWidget#nav::item:selected { background: ${sidebar_active}; color: ${sidebar_active_text}; font-weight: 600; }
 QListWidget#nav::item:disabled { color: ${sidebar_text_muted}; }
 
 /* ---------- Page header ---------- */
@@ -62,6 +63,8 @@ QLabel#pageSubtitle { color: ${text_secondary}; font-size: 10pt; background: tra
 QLabel#sectionLabel { font-size: 11pt; font-weight: 600; color: ${text}; padding-top: 4px; }
 QLabel#sectionLabel[tone="warning"] { color: ${warning_text}; }
 QLabel#hint { color: ${text_secondary}; }
+/* Import page: supported file types (small). */
+QLabel#fileTypes { color: ${text_secondary}; font-size: 8.5pt; }
 
 /* Status messages: neutral, success, warning, error. */
 QLabel#statusText {
@@ -83,14 +86,18 @@ QLabel#statusText[tone="error"] {
 }
 
 /* ---------- Summary cards ---------- */
+/* Compact white tiles: the name on the left, the value on the right. */
 QFrame#card {
     background: ${bg_surface}; border: 1px solid ${border}; border-radius: 8px;
     border-top: 3px solid ${primary};
 }
 QFrame#card[tone="warning"] { border-top: 3px solid ${warning}; }
-QLabel#cardValue { font-size: 16pt; font-weight: 600; color: ${text}; background: transparent; }
+QLabel#cardValue { font-size: 17pt; font-weight: 700; color: ${text}; background: transparent; }
+/* narrow window: the name sits above a slightly smaller value */
+QLabel#cardValue[tone="stacked"] { font-size: 13pt; }
 QLabel#cardTitle {
-    color: ${text_secondary}; font-size: 8.5pt; letter-spacing: 0.4px; background: transparent;
+    color: ${text_secondary}; font-size: 10.5pt; font-weight: 700; letter-spacing: 0.3px;
+    background: transparent;
 }
 
 QWidget#chartCard { background: ${bg_surface}; border: 1px solid ${border}; border-radius: 8px; }
@@ -106,15 +113,18 @@ QPushButton:hover { background: ${hover}; border-color: ${primary}; }
 QPushButton:pressed { background: ${selected_soft}; }
 QPushButton:focus { border: 1px solid ${focus}; }
 QPushButton:disabled { color: ${text_disabled}; background: ${bg_subtle}; border-color: ${border}; }
+/* Action buttons (Open a file, Run validation, Plot, Run ... operations, Export
+   everything): pale green with green text and a darker green left edge, like the green
+   "Validation passed" message. */
 QPushButton#primary {
-    color: ${text_on_primary}; border: 1px solid ${primary}; font-weight: 600;
-    background: ${primary};
+    color: ${action_text}; background: ${action_bg}; font-weight: 600;
+    border: 1px solid ${action_border}; border-left: 3px solid ${action_edge};
 }
-QPushButton#primary:hover { background: ${primary_hover}; border-color: ${primary_hover}; }
-QPushButton#primary:pressed { background: ${primary_pressed}; }
-QPushButton#primary:focus { border: 1px solid ${text}; }
+QPushButton#primary:hover { background: ${action_hover}; border-color: ${action_edge}; }
+QPushButton#primary:pressed { background: ${action_pressed}; }
+QPushButton#primary:focus { border: 1px solid ${focus}; border-left: 3px solid ${action_edge}; }
 QPushButton#primary:disabled {
-    background: ${primary_disabled}; border-color: ${primary_disabled}; color: ${text_on_primary};
+    color: ${text_disabled}; background: ${bg_subtle}; border: 1px solid ${border};
 }
 QPushButton#danger { color: ${warning_text}; border-color: ${warning}; }
 QPushButton#danger:hover { background: ${warning_soft}; }
@@ -128,6 +138,17 @@ QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
     border: 1px solid ${focus};
 }
 QLineEdit:disabled, QComboBox:disabled { color: ${text_disabled}; background: ${bg_subtle}; }
+/* Analyze: the chart type and method pickers are highlighted so they are easy to find. */
+QLabel#chartLabel, QLabel#pickerLabel { color: ${primary}; font-weight: 600; }
+QComboBox#chartKind, QComboBox[variant="picker"] {
+    background: ${sidebar_active}; border: 2px solid ${primary}; font-weight: 600;
+    min-width: 120px;
+}
+/* Analyze > Scatter: sky-blue column pickers. */
+QComboBox[variant="sky"] {
+    background: ${picker_bg}; border: 1px solid ${picker_border}; color: ${text};
+    font-weight: 600;
+}
 QComboBox { padding-right: 26px; }
 QComboBox::drop-down {
     subcontrol-origin: padding; subcontrol-position: center right; border: none; width: 24px;
@@ -185,14 +206,19 @@ QHeaderView::section:vertical {
 QTableCornerButton::section { background: ${bg_header}; border: none; }
 
 /* ---------- Tabs ---------- */
-QTabWidget::pane { border: 1px solid ${border}; background: ${bg_surface}; border-radius: 8px; top: -1px; }
+/* Each tab is a separate box, so it reads as a button to switch views; the selected tab
+   is the pale sky-blue of the sidebar selection with a classic-blue outline. */
+QTabWidget::pane { border: 1px solid ${border}; background: ${bg_surface}; border-radius: 8px; }
 QTabBar { background: transparent; }
 QTabBar::tab {
-    background: transparent; color: ${text_secondary}; padding: 8px 16px; margin-right: 2px;
-    border: none; border-bottom: 2px solid transparent;
+    background: ${bg_surface}; color: ${text_secondary};
+    border: 1px solid ${border_strong}; border-radius: 6px;
+    padding: 7px 18px; margin: 0px 8px 8px 0px;
 }
-QTabBar::tab:hover { color: ${text}; }
-QTabBar::tab:selected { color: ${text}; font-weight: 600; border-bottom: 2px solid ${primary}; }
+QTabBar::tab:hover { color: ${text}; background: ${hover}; border-color: ${primary}; }
+QTabBar::tab:selected {
+    color: ${text}; font-weight: 600; background: ${sidebar_active}; border: 1px solid ${primary};
+}
 
 /* ---------- Splitters, scrollbars, status ---------- */
 QSplitter::handle { background: transparent; }
@@ -236,6 +262,8 @@ QFrame#aboutCard { background: ${bg_surface}; border: 1px solid ${border}; borde
 QFrame#aboutCard QLabel { background: transparent; }
 QLabel#aboutCardTitle { font-size: 11pt; font-weight: 600; color: ${text}; }
 QLabel#aboutName { font-size: 12pt; font-weight: 600; color: ${text}; }
+/* "Company", beside the company name (same size and line) */
+QLabel#aboutSectionLabel { font-size: 12pt; font-weight: 600; color: ${text}; }
 QLabel#aboutStrong { font-weight: 600; color: ${text}; }
 QLabel#aboutText { color: ${text_secondary}; }
 QLabel#aboutLabel { color: ${text_secondary}; }

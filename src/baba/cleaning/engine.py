@@ -159,7 +159,8 @@ def execute_plan(
                 try:
                     problems = spec.verify(current, targets, op.params)
                 except Exception as exc:  # the change stands; only the check failed
-                    problems = [f"Post-condition check could not run: {type(exc).__name__}: {exc}"]
+                    # safe_error_text: a third-party message can quote a cell value.
+                    problems = [f"Post-condition check could not run: {safe_error_text(exc)}"]
                 record.verified = not problems
                 record.warnings.extend(problems)
         record.duration_ms = (time.perf_counter() - start) * 1000

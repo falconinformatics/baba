@@ -401,11 +401,15 @@ def read_csv(
         except pd.errors.EmptyDataError as exc:
             raise EmptyDatasetError(f"The file contains no data: {file_path.name}") from exc
         except pd.errors.ParserError as exc:
-            raise DataLoadError(
-                f"Malformed CSV in {file_path.name}: {_short_parser_message(exc)}. "
-                "Check the delimiter/quoting, or pass on_bad_lines='skip' to skip "
+            message = _short_parser_message(exc)
+            # An unclosed quote swallows the rest of the file; skipping rows cannot help.
+            advice = (
+                "A quoted value is never closed; fix the unbalanced quotation mark."
+                if "EOF inside string" in message
+                else "Check the delimiter/quoting, or pass on_bad_lines='skip' to skip "
                 "malformed rows (they will be counted)."
-            ) from exc
+            )
+            raise DataLoadError(f"Malformed CSV in {file_path.name}: {message}. {advice}") from exc
         except LookupError as exc:
             raise DataLoadError(f"Unknown encoding: {candidate!r}") from exc
         except (OSError, ValueError) as exc:

@@ -131,8 +131,13 @@ def convert_type(
             converted = _to_numeric(series, thousands_separator, decimal_separator)
             _handle_failures(col, _failures(series, converted), errors, "numbers", warnings)
             if target == "integer":
-                finite = converted.dropna()
-                if not np.all(np.mod(finite.to_numpy(dtype=float), 1) == 0):
+                present = converted.dropna().to_numpy(dtype=float)
+                if not np.isfinite(present).all():
+                    raise CleaningError(
+                        f"Column {col!r} has infinite values, which an integer column cannot "
+                        "hold. Replace them with missing values first."
+                    )
+                if not np.all(np.mod(present, 1) == 0):
                     raise CleaningError(
                         f"Column {col!r} has fractional values; it cannot become integer "
                         "without rounding."
@@ -239,13 +244,27 @@ def treat_outliers(
             warnings.append(f"{col!r} skipped: {bounds}.")
             continue
         lower, upper = bounds
-        mask = (values < lower) | (values > upper)
+        # Only finite values can be outliers: detection excludes +/-inf, so treatment must
+        # too (clipping would silently turn an infinite value into a finite number).
+        finite = np.isfinite(values.to_numpy(dtype="float64", na_value=np.nan))
+        mask = pd.Series(
+            finite & ((values < lower) | (values > upper)).to_numpy(dtype=bool, na_value=False),
+            index=df.index,
+        )
+        infinite = int((np.isinf(values.to_numpy(dtype="float64", na_value=np.nan))).sum())
+        if infinite:
+            warnings.append(
+                f"{col!r}: {infinite} infinite value(s) are not outliers and were left "
+                "unchanged; use replace_with_missing to handle them."
+            )
+        if not mask.any():
+            continue  # nothing outside the bounds: leave the column (and its dtype) alone
         if action == "clip":
-            out[col] = values.clip(lower, upper).where(series.notna())
+            out[col] = values.where(~mask, values.clip(lower, upper))
         elif action == "set_missing":
             out[col] = series.where(~mask)
         else:
-            remove |= mask.fillna(False)
+            remove |= mask
     if action == "remove_rows":
         outcome = rows_removed_outcome(df, df[~remove])
     else:

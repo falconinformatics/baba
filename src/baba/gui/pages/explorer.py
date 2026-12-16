@@ -31,6 +31,7 @@ ALL_COLUMNS = "All columns"
 class ExplorerPage(Page):
     title = "Data explorer"
     nav_title = "Explorer"
+    nav_icon = "nav-explorer.svg"
     subtitle = (
         "Browse, search and filter the working data, one page at a time. Missing values are shaded."
     )

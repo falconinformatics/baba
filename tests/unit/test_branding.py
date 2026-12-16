@@ -31,6 +31,7 @@ def test_official_palette_is_exact() -> None:
 def test_tagline_is_exact() -> None:
     assert _brand.TAGLINE == "Make Data Trustworthy."
     assert _brand.SUBLINE == "Understand. Clean. Analyze."
+    assert _brand.RELIABLE_LINE == "Make Data Reliable."
 
 
 def test_primary_roles_use_the_palette() -> None:
@@ -38,7 +39,9 @@ def test_primary_roles_use_the_palette() -> None:
     assert t["sidebar"] == theme.NAVY
     assert t["text"] == theme.NAVY
     assert t["primary"] == theme.BLUE
-    assert t["sidebar_active"] == theme.BLUE
+    # selected sidebar item: pale sky-blue pill with navy text and icon
+    assert t["sidebar_active"] == theme.mix(theme.SKY, theme.WHITE, 0.62)
+    assert t["sidebar_active_text"] == theme.NAVY
     assert t["selected"] == theme.SKY
     assert t["border"] == theme.GREY
     assert t["warning"] == theme.ORANGE
@@ -60,6 +63,13 @@ def test_primary_roles_use_the_palette() -> None:
         ("title_bar_text", "title_bar_bottom"),
         ("title_bar_glyph", "title_bar_bottom"),
         ("sidebar_text_muted", "sidebar"),
+        ("sidebar_active_text", "sidebar_active"),
+        ("primary", "sidebar_active"),  # highlighted chart picker, boxed headings
+        ("brand_on_sidebar", "sidebar"),  # white logo and tagline on the navy sidebar
+        ("text", "picker_bg"),  # Analyze > Scatter column pickers
+        ("action_text", "action_bg"),  # action buttons (green, like "passed")
+        ("action_text", "action_hover"),
+        ("action_text", "action_pressed"),
         ("text_on_primary", "primary"),
         ("text", "selected"),
         ("text", "missing_cell"),

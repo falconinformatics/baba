@@ -8,7 +8,7 @@ from __future__ import annotations
 from html import escape
 
 from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPen, QResizeEvent
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -28,8 +28,11 @@ from baba.gui.widgets.brand import png_pixmap, svg_pixmap
 LOGO_COLUMN = 168
 #: Display width of the logos inside that column.
 LOGO_WIDTH = 148
-#: The Baba icon is square; this size balances it against the product details.
-PRODUCT_ICON_SIZE = 116
+#: Below this page width the About page uses its compact arrangement: product details in
+#: one column and the copyright on its own line, so nothing is cut off on the right.
+COMPACT_BELOW = 940
+#: The Baba icon is square and fills the logo column's width.
+PRODUCT_ICON_SIZE = LOGO_WIDTH
 
 
 class InfoIcon(QWidget):
@@ -86,31 +89,64 @@ def rule() -> QFrame:
     return line
 
 
-def card(title: str) -> tuple[QFrame, QVBoxLayout]:
+def card(title: str, heading: bool = True) -> tuple[QFrame, QVBoxLayout]:
+    """A white card; ``heading=False`` names it for screen readers only (no heading band)."""
     frame = QFrame()
     frame.setObjectName("aboutCard")
     frame.setAccessibleName(title)
     layout = QVBoxLayout(frame)
-    layout.setContentsMargins(20, 16, 20, 18)
-    layout.setSpacing(10)
-    heading = QLabel(title)
-    heading.setObjectName("aboutCardTitle")
-    layout.addWidget(heading)
+    layout.setContentsMargins(20, 14, 20, 14)
+    layout.setSpacing(8)
+    if heading:
+        label = QLabel(title)
+        label.setObjectName("aboutCardTitle")
+        layout.addWidget(label)
     return frame, layout
 
 
-def details_grid(rows: list[tuple[str, QWidget]]) -> QGridLayout:
+def detail_pairs(rows: list[tuple[str, QWidget]]) -> list[tuple[QLabel, QWidget]]:
+    """``(name label, value widget)`` pairs for :func:`place_pairs`."""
+    pairs = []
+    for name, value in rows:
+        label = QLabel(name)
+        label.setObjectName("aboutLabel")
+        pairs.append((label, value))
+    return pairs
+
+
+def place_pairs(grid: QGridLayout, pairs: list[tuple[QLabel, QWidget]], columns: int) -> None:
+    """(Re)place ``name  value`` pairs into ``grid``, row by row, in ``columns`` columns."""
+    for label, value in pairs:
+        grid.removeWidget(label)
+        grid.removeWidget(value)
+    for col in range(4):
+        grid.setColumnStretch(col, 0)
+    top_left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
+    for i, (label, value) in enumerate(pairs):
+        row, col = divmod(i, columns)
+        grid.addWidget(label, row, 2 * col, top_left)
+        grid.addWidget(value, row, 2 * col + 1, top_left)
+    for col in range(columns):
+        grid.setColumnStretch(2 * col + 1, 1)
+
+
+def details_grid(rows: list[tuple[str, QWidget]], columns: int = 1) -> QGridLayout:
+    """``name  value`` pairs, filled row by row into ``columns`` side-by-side columns."""
     grid = QGridLayout()
     grid.setContentsMargins(0, 0, 0, 0)
     grid.setHorizontalSpacing(28)
     grid.setVerticalSpacing(6)
-    for row, (name, value) in enumerate(rows):
-        label = QLabel(name)
-        label.setObjectName("aboutLabel")
-        grid.addWidget(label, row, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        grid.addWidget(value, row, 1, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-    grid.setColumnStretch(1, 1)
+    place_pairs(grid, detail_pairs(rows), columns)
     return grid
+
+
+def paragraphs_html(paragraphs: tuple[str, ...]) -> str:
+    """Escaped paragraphs with a small gap between them (instead of a blank line)."""
+    return "".join(
+        f'<p style="margin-top:0; margin-bottom:{6 if i < len(paragraphs) - 1 else 0}px">'
+        f"{escape(text)}</p>"
+        for i, text in enumerate(paragraphs)
+    )
 
 
 def value_label(text: str) -> QLabel:
@@ -123,6 +159,7 @@ def value_label(text: str) -> QLabel:
 class AboutPage(Page):
     title = "About"
     nav_title = "About"
+    nav_icon = "nav-about.svg"
     subtitle = _about.PRODUCT_TAGLINE
     requires_data = False
 
@@ -137,32 +174,57 @@ class AboutPage(Page):
         content.setObjectName("aboutContent")
         column = QVBoxLayout(content)
         column.setContentsMargins(0, 4, 6, 4)
-        column.setSpacing(14)
-        column.addWidget(self._product_card())
-        column.addWidget(self._company_card())
+        column.setSpacing(12)
+        column.addWidget(self._product_and_company_card())
         column.addWidget(self._authors_card())
-        column.addWidget(self._licence_card())
+        column.addWidget(self._licence_card())  # below the authors
         column.addStretch(1)
         scroll.setWidget(content)
         self.layout_.addWidget(scroll, 1)
+        self.compact: bool | None = None
+        self._arrange()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._arrange()
+
+    def _arrange(self) -> None:
+        """Two-column product details and the copyright beside the contacts when the page is
+        wide; one column and the copyright below the contacts when it is narrow."""
+        compact = self.width() < COMPACT_BELOW
+        if compact == self.compact:
+            return
+        self.compact = compact
+        place_pairs(self._product_grid, self._product_pairs, 1 if compact else 2)
+        grid, last = self._company_grid, self._company_last_row
+        grid.removeWidget(self.copyright_label)
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        if compact:
+            grid.addWidget(self.copyright_label, last + 1, 0, 1, 2, right)
+            grid.setColumnStretch(1, 1)
+            grid.setColumnStretch(2, 0)
+        else:
+            grid.addWidget(self.copyright_label, last, 2, right)
+            grid.setColumnStretch(1, 0)
+            grid.setColumnStretch(2, 1)
+        for details in (grid, self._product_grid):
+            details.setHorizontalSpacing(18 if compact else 28)
 
     def heading_icon(self) -> QWidget | None:
         return InfoIcon()
 
     # -- cards ---------------------------------------------------------------
-    def _logo_cell(self, widget: QWidget) -> QWidget:
-        cell = QWidget()
-        cell.setFixedWidth(LOGO_COLUMN)
-        layout = QVBoxLayout(cell)
-        layout.setContentsMargins(0, 0, 0, 0)
-        # vertically centred against the details beside it
-        layout.addStretch(1)
-        layout.addWidget(widget, 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addStretch(1)
-        return cell
+    def _product_and_company_card(self) -> QFrame:
+        """Product and company in one card, with no heading bands between them."""
+        frame, layout = card("Product and company", heading=False)
+        layout.addLayout(self._product_row())
+        layout.addSpacing(4)
+        layout.addWidget(rule())
+        layout.addSpacing(4)
+        layout.addLayout(self._company_row())
+        return frame
 
-    def _product_card(self) -> QFrame:
-        frame, layout = card("Product")
+    def _product_row(self) -> QHBoxLayout:
         row = QHBoxLayout()
         row.setSpacing(20)
         # The official Baba icon, centred in the logo column (over the same span as
@@ -186,31 +248,36 @@ class AboutPage(Page):
         text.setSpacing(6)
         name = QLabel(_about.PRODUCT_NAME)
         name.setObjectName("aboutName")
-        description = QLabel(_about.PRODUCT_DESCRIPTION)
+        description = QLabel(paragraphs_html(_about.PRODUCT_DESCRIPTION_PARAGRAPHS))
         description.setObjectName("aboutText")
+        description.setTextFormat(Qt.TextFormat.RichText)
         description.setWordWrap(True)
+        description.setAccessibleDescription(_about.PRODUCT_DESCRIPTION)
+        self.description_label = description
         text.addWidget(name)
         text.addWidget(description)
-        text.addSpacing(4)
+        text.addSpacing(2)
         text.addWidget(rule())
         text.addSpacing(2)
         self.version_value = value_label(_about.version())
-        text.addLayout(
-            details_grid(
-                [
-                    ("Version", self.version_value),
-                    ("Initial release", value_label(_about.INITIAL_RELEASE)),
-                    ("Updated on", value_label(_about.LATEST_UPDATE)),
-                    ("Licence", value_label(_about.LICENSE_NAME)),
-                ]
-            )
+        # two columns when there is room: version and licence, then the two dates
+        self._product_pairs = detail_pairs(
+            [
+                ("Version", self.version_value),
+                ("Licence", value_label(_about.LICENSE_NAME)),
+                ("Initial release", value_label(_about.INITIAL_RELEASE)),
+                ("Updated on", value_label(_about.LATEST_UPDATE)),
+            ]
         )
+        self._product_grid = QGridLayout()
+        self._product_grid.setContentsMargins(0, 0, 0, 0)
+        self._product_grid.setHorizontalSpacing(28)
+        self._product_grid.setVerticalSpacing(6)
+        text.addLayout(self._product_grid)  # filled by _arrange
         row.addLayout(text, 1)
-        layout.addLayout(row)
-        return frame
+        return row
 
-    def _company_card(self) -> QFrame:
-        frame, layout = card("Company")
+    def _company_row(self) -> QHBoxLayout:
         row = QHBoxLayout()
         row.setSpacing(20)
         self.company_logo = QLabel()
@@ -228,7 +295,20 @@ class AboutPage(Page):
             self.company_logo.setProperty("placeholder", True)
             self.company_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.company_logo.setFixedSize(148, 44)
-        row.addWidget(self._logo_cell(self.company_logo))
+        # "Company" heads the logo column, on the same line as the company name.
+        cell = QWidget()
+        cell.setFixedWidth(LOGO_COLUMN)
+        cell_layout = QVBoxLayout(cell)
+        cell_layout.setContentsMargins(0, 0, 0, 0)
+        cell_layout.setSpacing(10)
+        heading = QLabel("Company")
+        heading.setObjectName("aboutSectionLabel")
+        cell_layout.addWidget(heading)
+        # the logo sits in the middle of the space below the heading
+        cell_layout.addStretch(1)
+        cell_layout.addWidget(self.company_logo, 0, Qt.AlignmentFlag.AlignLeft)
+        cell_layout.addStretch(1)
+        row.addWidget(cell)
         text = QVBoxLayout()
         text.setSpacing(8)
         name = QLabel(_about.COMPANY_NAME)
@@ -240,15 +320,19 @@ class AboutPage(Page):
         ]
         for i, email in enumerate(_about.COMPANY_EMAILS):
             rows.append(("Email" if i == 0 else "", link_label(f"mailto:{email}", email)))
-        text.addLayout(details_grid(rows))
+        grid = details_grid(rows)
+        # Copyright at the bottom right (no rule below it): on the last contact line when
+        # there is room, otherwise on its own line (placed by _arrange).
+        self.copyright_label = QLabel(_about.COMPANY_COPYRIGHT)
+        self.copyright_label.setObjectName("aboutFootnote")
+        self.copyright_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
+        self._company_grid = grid
+        self._company_last_row = len(rows) - 1
+        text.addLayout(grid)
         row.addLayout(text, 1)
-        layout.addLayout(row)
-        layout.addSpacing(2)
-        layout.addWidget(rule())
-        copyright_label = QLabel(_about.COMPANY_COPYRIGHT)
-        copyright_label.setObjectName("aboutFootnote")
-        layout.addWidget(copyright_label)
-        return frame
+        return row
 
     def _authors_card(self) -> QFrame:
         frame, layout = card("Authors")

@@ -1,7 +1,7 @@
 """PySide6 desktop GUI for Baba.
 
-Installed with Baba itself (``pip install baba``) and started with ``baba``,
-``python -m baba`` (or the older ``baba-gui`` command). Every page calls the shared
+Installed with Baba itself (``pip install baba``) and started with ``baba`` or
+``python -m baba``. Every page calls the shared
 :class:`baba.BABA` engine; the GUI contains presentation code only. Nothing
 here imports Qt until the GUI is launched.
 """

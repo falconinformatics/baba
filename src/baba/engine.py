@@ -29,7 +29,7 @@ from baba.history.operations import CleaningHistory
 from baba.io.exporter import ExportResult, export_dataframe, export_text
 from baba.io.reader import SourceInfo, load_dataset
 from baba.quality.checks import QualityReport, run_quality_checks
-from baba.validation.checks import ValidationReport, validate_cleaning
+from baba.validation.checks import ValidationReport, dataset_metrics, validate_cleaning
 
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
@@ -301,6 +301,13 @@ class BABA:
                 config=self.config,
                 original_types=self.column_types("original"),
                 cleaned_types=self.column_types("current"),
+                original_metrics=self._cached(
+                    ("validation_metrics",),
+                    "original",
+                    lambda: dataset_metrics(
+                        self._state.original, self.config, self.column_types("original")
+                    ),
+                ),
             ),
         )
 

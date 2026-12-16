@@ -166,6 +166,7 @@ class AddOperationDialog(QDialog):
 class CleaningPage(Page):
     title = "Data cleaning"
     nav_title = "Cleaning"
+    nav_icon = "nav-cleaning.svg"
     subtitle = (
         "Review recommended fixes. Safe steps are pre-selected; "
         "everything else waits for your approval."
@@ -228,6 +229,7 @@ class CleaningPage(Page):
         results_layout.setContentsMargins(0, 0, 0, 0)
         run_row = QHBoxLayout()
         self.run_safe_button = QPushButton("Run safe operations")
+        self.run_safe_button.setObjectName("primary")
         self.run_safe_button.clicked.connect(lambda: self.run(include_approval=False))
         self.run_all_button = QPushButton("Run safe + approved operations")
         self.run_all_button.setObjectName("primary")
@@ -424,6 +426,11 @@ class CleaningPage(Page):
 
     def reset_data(self) -> None:
         if self.state.engine is None:
+            return
+        if self.state.tasks.busy:
+            # Resetting while a cleaning task runs would block the window until it ends and
+            # then show that task's results for data that no longer exists.
+            self.state.message.emit("Please wait for the current task to finish.")
             return
         answer = QMessageBox.question(
             self,

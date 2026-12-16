@@ -10,17 +10,18 @@ from __future__ import annotations
 from importlib import metadata, resources
 from pathlib import Path
 
-from baba._brand import FULL_TAGLINE, ICON_SVG, LOGO_SVG, TITLE_NAME
+from baba._brand import ICON_SVG, LOGO_SVG, RELIABLE_LINE, TAGLINE, TITLE_NAME
 from baba._version import __version__
 
 DISTRIBUTION = "baba"
 
 PRODUCT_NAME = TITLE_NAME
-PRODUCT_TAGLINE = FULL_TAGLINE
+#: The About page's subtitle: the same two lines as the sidebar logo box.
+PRODUCT_TAGLINE = f"{TAGLINE} {RELIABLE_LINE}"
 #: Product description for the About page, one string per paragraph.
 PRODUCT_DESCRIPTION_PARAGRAPHS: tuple[str, ...] = (
-    "Baba is a GUI-based platform and Python library that brings together data "
-    "understanding, preparation, cleaning, transformation and visualization.",
+    "Brings together data understanding, preparation, cleaning, transformation and "
+    "visualization in one place.",
     "Combining the familiarity of spreadsheet workflows with the computational capabilities "
     "of Python, Baba enables users to explore datasets, identify data-quality issues, "
     "perform controlled transformations, visualize results and export prepared data.",
@@ -53,7 +54,7 @@ AUTHORS: tuple[str, ...] = (
     "Syeda Zoya",
     "Juveria Talha",
     "Insiya Maryam",
-    "RajuKumar Allam",
+    "Raju Kumar Allam",
     "Sasi Kumar A",
 )
 

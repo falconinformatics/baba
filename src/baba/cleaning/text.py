@@ -21,15 +21,14 @@ from baba.cleaning.base import (
     text_columns,
     transform_strings,
 )
-from baba.eda.inference import is_text_like
+from baba.eda.inference import is_text_like, string_values
 
 
 def _verify_trim(df: pd.DataFrame, columns: list[str], _: dict[str, Any]) -> list[str]:
     bad = []
     for col in columns:
         if col in df.columns:
-            values = df[col].dropna()
-            texts = values[values.map(lambda v: isinstance(v, str))].astype(str)
+            texts = string_values(df[col])
             if (texts != texts.str.strip()).any():
                 bad.append(col)
     return [f"Whitespace remains in: {', '.join(bad)}"] if bad else []
@@ -55,8 +54,7 @@ def _verify_blank(df: pd.DataFrame, columns: list[str], _: dict[str, Any]) -> li
     bad = []
     for col in columns:
         if col in df.columns:
-            values = df[col].dropna()
-            texts = values[values.map(lambda v: isinstance(v, str))].astype(str)
+            texts = string_values(df[col])
             if (texts.str.strip() == "").any():
                 bad.append(col)
     return [f"Blank strings remain in: {', '.join(bad)}"] if bad else []
@@ -109,8 +107,7 @@ def _verify_case(df: pd.DataFrame, columns: list[str], params: dict[str, Any]) -
     bad = []
     for col in columns:
         if col in df.columns:
-            values = df[col].dropna()
-            texts = values[values.map(lambda v: isinstance(v, str))].astype(str)
+            texts = string_values(df[col])
             if (texts != texts.map(func)).any():
                 bad.append(col)
     return [f"Case not standardised in: {', '.join(bad)}"] if bad else []

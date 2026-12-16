@@ -17,6 +17,8 @@ TITLE_NAME = "Baba"
 TAGLINE = "Make Data Trustworthy."
 #: Secondary line shown under the tagline where there is room.
 SUBLINE = "Understand. Clean. Analyze."
+#: Second line of the desktop sidebar's logo box, under :data:`TAGLINE`.
+RELIABLE_LINE = "Make Data Reliable."
 #: The complete official tagline on one line (About page, README). Use it verbatim.
 FULL_TAGLINE = "Make Data Trustworthy, Understand. Clean. Analyze."
 

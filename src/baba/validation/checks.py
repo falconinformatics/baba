@@ -58,9 +58,10 @@ class ValidationReport:
         }
 
 
-def _metrics(
+def dataset_metrics(
     df: pd.DataFrame, config: BABAConfig, types: dict[str, ColumnTypeInfo]
 ) -> dict[str, float]:
+    """The before/after comparison metrics of one dataset (see :func:`validate_cleaning`)."""
     null = df.isna()
     cells = df.shape[0] * df.shape[1]
     missing = int(null.to_numpy().sum())
@@ -87,17 +88,23 @@ def validate_cleaning(
     config: BABAConfig = DEFAULT_CONFIG,
     original_types: dict[str, ColumnTypeInfo] | None = None,
     cleaned_types: dict[str, ColumnTypeInfo] | None = None,
+    original_metrics: dict[str, float] | None = None,
 ) -> ValidationReport:
     """Compare ``original`` and ``cleaned`` and check the cleaning history explains every change.
 
-    ``original_types``/``cleaned_types`` may pass already inferred column types
-    (the engine caches them) to avoid inferring them again.
+    ``original_types``/``cleaned_types`` may pass already inferred column types and
+    ``original_metrics`` the :func:`dataset_metrics` of ``original`` (the engine caches
+    both, because the original never changes) to avoid computing them again.
     """
     done = [r for r in records if r.status == SUCCESS]
     before_types = original_types if original_types is not None else infer_types(original, config)
     after_types = cleaned_types if cleaned_types is not None else infer_types(cleaned, config)
-    before = _metrics(original, config, before_types)
-    after = _metrics(cleaned, config, after_types)
+    before = (
+        original_metrics
+        if original_metrics is not None
+        else dataset_metrics(original, config, before_types)
+    )
+    after = dataset_metrics(cleaned, config, after_types)
     rows = [
         {"metric": k, "before": before[k], "after": after[k], "change": after[k] - before[k]}
         for k in before

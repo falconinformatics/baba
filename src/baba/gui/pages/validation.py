@@ -16,6 +16,7 @@ from baba.validation.checks import ValidationReport
 
 class ValidationPage(Page):
     title = "Validation"
+    nav_icon = "nav-validation.svg"
     subtitle = "Confirm the cleaned data against the original before you export."
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:

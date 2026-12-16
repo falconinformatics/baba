@@ -21,6 +21,7 @@ from baba.gui.widgets import section_label, set_tone, status_label
 
 class ExportPage(Page):
     title = "Export"
+    nav_icon = "nav-export.svg"
     subtitle = "Save the cleaned data, the cleaning log and the HTML report."
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:

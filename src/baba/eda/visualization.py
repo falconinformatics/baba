@@ -264,6 +264,10 @@ def correlation_heatmap(
     n = matrix.shape[0]
     size = min(max(4.0, 0.45 * n + 2.5), 14.0)
     fig = _figure((size + 1.0, size))
+    # "compressed" keeps the square heatmap and its colorbar together and centres them,
+    # so a wide canvas (the desktop panel) leaves equal space on both sides; "constrained"
+    # anchors a colorbar's parent to the right, pushing the heatmap to one side.
+    fig.set_layout_engine("compressed")
     ax = fig.add_subplot()
     data = matrix.to_numpy(dtype=float)
     image = ax.imshow(np.ma.masked_invalid(data), cmap=DIVERGING, vmin=-1, vmax=1)

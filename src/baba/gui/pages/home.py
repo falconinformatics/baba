@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
+from html import escape
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
-    QFormLayout,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -40,34 +39,55 @@ FILE_FILTER = (
 )
 
 
+def file_details_html(details: list[tuple[str, str]], notes: list[str]) -> str:
+    """The loaded file's details as a bold, two-column table, then any import notes.
+
+    Paths, sheet names and notes come from the user's file, so every value is escaped
+    and is shown literally, never interpreted as markup.
+    """
+    cell = "font-weight:700; padding:3px 0;"
+    rows = "".join(
+        f'<tr><td style="{cell} padding-right:24px;">{escape(label)}:</td>'
+        f'<td style="{cell}">{escape(value)}</td></tr>'
+        for label, value in details
+    )
+    parts = [f'<table cellspacing="0" cellpadding="0">{rows}</table>']
+    if notes:
+        items = "".join(f"<li>{escape(note)}</li>" for note in notes)
+        parts.append(
+            f'<p style="font-weight:700; margin-top:14px;">Import notes:</p>'
+            f'<ul style="font-weight:700; margin-top:2px;">{items}</ul>'
+        )
+    return "".join(parts)
+
+
 class HomePage(Page):
     title = "Import dataset"
     nav_title = "Import"
-    subtitle = "Open a CSV or Excel file. Everything runs locally; no data leaves this computer."
+    nav_icon = "nav-import.svg"
+    subtitle = (
+        "Open a CSV or Excel file. All processing happens locally. "
+        "Your data never leaves this device."
+    )
     requires_data = False
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)
-        self.setAcceptDrops(True)
+        self.setAcceptDrops(True)  # dropping a file onto the page still opens it
         self.browse_button = QPushButton("Open a file…")
         self.browse_button.setObjectName("primary")
         self.browse_button.setToolTip("Choose a CSV or Excel file (Ctrl+O)")
         self.browse_button.clicked.connect(self.browse)
-        open_hint = QLabel(
-            "CSV, TSV, TXT, XLSX or XLSM  ·  or drag a file onto this page  ·  "
-            "read locally, never modified"
-        )
-        open_hint.setObjectName("hint")
+        self.file_types = QLabel("CSV, TSV, TXT, XLSX or XLSM")
+        self.file_types.setObjectName("fileTypes")
         open_row = QHBoxLayout()
         open_row.addWidget(self.browse_button)
         open_row.addSpacing(12)
-        open_row.addWidget(open_hint, 1)
+        open_row.addWidget(self.file_types, 1)
         self.layout_.addLayout(open_row)
         open_shortcut = QShortcut(QKeySequence(QKeySequence.StandardKey.Open), self)
         open_shortcut.activated.connect(self.browse)
 
-        options = QFormLayout()
-        options.setHorizontalSpacing(14)
         self.encoding = QComboBox()
         self.encoding.addItems(ENCODINGS)
         self.encoding.setToolTip(
@@ -77,24 +97,24 @@ class HomePage(Page):
         self.delimiter = QComboBox()
         self.delimiter.addItems(list(DELIMITERS))
         self.delimiter.setToolTip("Field separator of CSV/TXT files.")
-        options.addRow("CSV encoding", self.encoding)
-        options.addRow("CSV delimiter", self.delimiter)
-        hint = QLabel(
-            "Excel workbooks with several worksheets ask which sheet to load. "
-            "Import notes (renamed headers, encoding fallbacks) are listed below after loading."
-        )
-        hint.setObjectName("hint")
-        hint.setWordWrap(True)
+        # CSV encoding and delimiter side by side on one row.
         row = QHBoxLayout()
-        row.addLayout(options)
-        row.addSpacing(24)
-        row.addWidget(hint, 1, Qt.AlignmentFlag.AlignBottom)
+        for text, combo in (("CSV encoding", self.encoding), ("CSV delimiter", self.delimiter)):
+            label = QLabel(text)
+            label.setBuddy(combo)
+            if row.count():
+                row.addSpacing(28)
+            row.addWidget(label)
+            row.addSpacing(10)
+            row.addWidget(combo)
+        row.addStretch(1)
         self.layout_.addLayout(row)
 
         self.status = status_label("No dataset loaded.")
         self.layout_.addWidget(self.status)
         self.info = QTextEdit()
         self.info.setReadOnly(True)
+        self.info.document().setDocumentMargin(12)
         self.info.setPlaceholderText("File details and import notes appear here after loading.")
         self.layout_.addWidget(self.info, 1)
 
@@ -170,25 +190,23 @@ class HomePage(Page):
         self.state.set_engine(engine)
         info = engine.source_info
         rows, cols = engine.shape
-        self.status.setText(f"Loaded {Path(info.path or '').name}: {rows:,} rows × {cols} columns")
+        self.status.setText(
+            f"Loaded: {Path(info.path or '').name}\nshape: ({rows:,} rows × {cols} columns)"
+        )
         set_tone(self.status, "warning" if info.warnings else "success")
-        lines = [
-            f"File: {info.path}",
-            f"Format: {info.source_type.upper()}",
-            f"Size: {format_bytes(info.file_size_bytes or 0)}",
-            f"Rows × columns: {rows:,} × {cols}",
+        details = [
+            ("File", str(info.path)),
+            ("Format", info.source_type.upper()),
+            ("Size", format_bytes(info.file_size_bytes or 0)),
+            ("Rows × columns", f"{rows:,} × {cols}"),
         ]
         if info.encoding:
-            lines.append(f"Encoding: {info.encoding}")
+            details.append(("Encoding", info.encoding))
         if info.delimiter:
-            lines.append(f"Delimiter: {info.delimiter!r}")
+            details.append(("Delimiter", repr(info.delimiter)))
         if info.sheet_name:
-            lines.append(f"Sheet: {info.sheet_name} (of {len(info.available_sheets)})")
-        if info.warnings:
-            lines.append("")
-            lines.append("Import notes:")
-            lines.extend(f"  • {w}" for w in info.warnings)
-        self.info.setPlainText("\n".join(lines))
+            details.append(("Sheet", f"{info.sheet_name} (of {len(info.available_sheets)})"))
+        self.info.setHtml(file_details_html(details, list(info.warnings)))
         self.state.message.emit(f"Loaded {rows:,} rows × {cols} columns")
 
     def _failed(self, message: str) -> None:

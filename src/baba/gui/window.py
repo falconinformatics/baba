@@ -5,8 +5,18 @@ from __future__ import annotations
 from importlib import resources
 from string import Template
 
-from PySide6.QtCore import QByteArray, QEvent, Qt
-from PySide6.QtGui import QCloseEvent, QFont, QFontDatabase, QIcon, QPixmap, QShowEvent
+from PySide6.QtCore import QByteArray, QEvent, QObject, QRectF, QSize, Qt
+from PySide6.QtGui import (
+    QCloseEvent,
+    QFont,
+    QFontDatabase,
+    QIcon,
+    QImage,
+    QPainter,
+    QPixmap,
+    QShowEvent,
+)
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -17,22 +27,47 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QProgressBar,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from baba._about import version
-from baba._brand import ICON_PNG, LOGO_SVG, NAME, SUBLINE, TAGLINE, TITLE_NAME, asset_bytes
+from baba._brand import (
+    ICON_PNG,
+    LOGO_SVG,
+    NAME,
+    RELIABLE_LINE,
+    TAGLINE,
+    TITLE_NAME,
+    asset_bytes,
+)
 from baba.gui.pages import PAGE_CLASSES, HomePage
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
-from baba.gui.titlebar import TitleBar, WindowsFrame, native_frame_supported
+from baba.gui.titlebar import TITLE_BAR_ICON, TitleBar, WindowsFrame, native_frame_supported
 from baba.gui.widgets import force_plain_text, show_message
 from baba.gui.widgets.brand import png_pixmap, svg_pixmap
-from baba.theme import FONT_STACK, qss_tokens
+from baba.theme import FONT_STACK, TOKENS, qss_tokens
 
 RESOURCES = "baba.gui.resources"
+#: Sidebar icon glyph size (logical pixels) and the gap between the glyph and the label.
+NAV_GLYPH = 22
+NAV_GAP = 12
+#: Height range of a sidebar row; rows grow within it to fill the sidebar.
+NAV_ROW_MIN = 40
+NAV_ROW_MAX = 64
+#: Width of the logo in the sidebar's logo box (logical pixels).
+BRAND_LOGO_WIDTH = 150
+NAV_ICON_SIZE = QSize(NAV_GLYPH + NAV_GAP, NAV_GLYPH)
+#: Glyph colour per icon state, matching the sidebar label colours in style.qss.
+NAV_ICON_TOKENS = (
+    (QIcon.Mode.Normal, "sidebar_text"),
+    (QIcon.Mode.Active, "text_on_primary"),
+    (QIcon.Mode.Selected, "sidebar_active_text"),
+    (QIcon.Mode.Disabled, "sidebar_text_muted"),
+)
 
 
 def resource_text(name: str) -> str:
@@ -52,6 +87,37 @@ def stylesheet() -> str:
         "icon_check": resource_url("check.svg"),
     }
     return Template(resource_text("style.qss")).substitute({**qss_tokens(), **icons})
+
+
+def _nav_glyph(svg: str, scale: float) -> QPixmap:
+    """One sidebar glyph, drawn at the left of a transparent ``NAV_ICON_SIZE`` pixmap."""
+    image = QImage(
+        round(NAV_ICON_SIZE.width() * scale),
+        round(NAV_ICON_SIZE.height() * scale),
+        QImage.Format.Format_ARGB32_Premultiplied,
+    )
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    QSvgRenderer(QByteArray(svg.encode("utf-8"))).render(
+        painter, QRectF(0, 0, NAV_GLYPH * scale, NAV_GLYPH * scale)
+    )
+    painter.end()
+    pixmap = QPixmap.fromImage(image)
+    pixmap.setDevicePixelRatio(scale)
+    return pixmap
+
+
+def nav_icon(name: str, scale: float = 1.0) -> QIcon:
+    """A sidebar icon from a packaged outline SVG, tinted for each item state."""
+    svg = resource_text(name)
+    icon = QIcon()
+    scales = sorted({1.0, 2.0, scale})
+    for mode, token in NAV_ICON_TOKENS:
+        tinted = svg.replace("currentColor", TOKENS[token])
+        for factor in scales:
+            icon.addPixmap(_nav_glyph(tinted, factor), mode)
+    return icon
 
 
 def app_icon() -> QIcon:
@@ -87,8 +153,8 @@ def apply_style(app: QApplication) -> None:
 
 
 def window_title() -> str:
-    """``Baba <installed version> - <tagline>``."""
-    return f"{TITLE_NAME} {version()} - {TAGLINE}"
+    """Just the product name: the tagline is in the sidebar's logo box, the version below it."""
+    return TITLE_NAME
 
 
 class MainWindow(QMainWindow):
@@ -118,7 +184,7 @@ class MainWindow(QMainWindow):
                 | Qt.WindowType.WindowMinMaxButtonsHint
                 | Qt.WindowType.WindowCloseButtonHint
             )
-            icon = png_pixmap(ICON_PNG, 22, self.devicePixelRatioF())
+            icon = png_pixmap(ICON_PNG, TITLE_BAR_ICON, self.devicePixelRatioF())
             self.title_bar = TitleBar(self, icon)
             outer.addWidget(self.title_bar)
             if native_frame_supported():
@@ -135,36 +201,41 @@ class MainWindow(QMainWindow):
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(16, 14, 16, 14)
         side.setSpacing(0)
-        # The logo keeps its original dark artwork, so it sits on a white plate
-        # rather than directly on the navy sidebar.
+        # The logo (same artwork, repainted white) and tagline sit directly on the navy sidebar.
         brand_box = QWidget()
         brand_box.setObjectName("brandBox")
-        brand_box.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        # Only as wide as its content (logo and tagline), centred.
+        brand_box.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         brand_layout = QVBoxLayout(brand_box)
-        brand_layout.setContentsMargins(10, 6, 10, 6)
+        brand_layout.setContentsMargins(14, 8, 14, 9)
         brand_layout.setSpacing(1)
         self.brand_logo = QLabel()
         self.brand_logo.setObjectName("brandMark")
-        self.brand_logo.setPixmap(svg_pixmap(LOGO_SVG, 120, self.devicePixelRatioF()))
+        self.brand_logo.setPixmap(
+            svg_pixmap(
+                LOGO_SVG, BRAND_LOGO_WIDTH, self.devicePixelRatioF(), TOKENS["brand_on_sidebar"]
+            )
+        )
         self.brand_logo.setAccessibleName(NAME)
         self.brand_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        tagline = QLabel(TAGLINE)
-        tagline.setObjectName("brandTagline")
-        tagline.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        subline = QLabel(SUBLINE)
-        subline.setObjectName("brandSub")
-        subline.setAlignment(Qt.AlignmentFlag.AlignCenter)
         brand_layout.addWidget(self.brand_logo)
-        brand_layout.addWidget(tagline)
-        brand_layout.addWidget(subline)
+        brand_layout.addSpacing(3)
+        for line in (TAGLINE, RELIABLE_LINE):
+            label = QLabel(line)
+            label.setObjectName("brandTagline")
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            brand_layout.addWidget(label)
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav.setAccessibleName("Navigation")
+        self.nav.setIconSize(NAV_ICON_SIZE)
+        # Rows grow with the window so the list fills the sidebar (see _fit_nav_rows).
+        self.nav.viewport().installEventFilter(self)
         side.addWidget(self.nav, 1)
-        # Brand plate sits at the bottom-left of the sidebar, above the footer.
+        # Brand plate sits at the bottom of the sidebar, above the footer.
         side.addSpacing(10)
-        side.addWidget(brand_box)
+        side.addWidget(brand_box, 0, Qt.AlignmentFlag.AlignHCenter)
         side.addSpacing(12)
         rule = QFrame()
         rule.setObjectName("sidebarRule")
@@ -187,8 +258,11 @@ class MainWindow(QMainWindow):
             self.pages.append(page)
             self.stack.addWidget(page)
             item = QListWidgetItem(page.nav_title or page.title)
+            if page.nav_icon:
+                item.setIcon(nav_icon(page.nav_icon, self.devicePixelRatioF()))
             item.setToolTip(page.subtitle)
             self.nav.addItem(item)
+        self._fit_nav_rows()
         self.nav.currentRowChanged.connect(self._navigate)
         force_plain_text(self)  # data-derived text is never interpreted as HTML
 
@@ -209,6 +283,28 @@ class MainWindow(QMainWindow):
         self.state.data_changed.connect(self._data_changed)
         self._update_nav()
         self.nav.setCurrentRow(0)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self.nav.viewport() and event.type() == QEvent.Type.Resize:
+            self._fit_nav_rows()
+        return super().eventFilter(watched, event)
+
+    def _fit_nav_rows(self) -> None:
+        """Share the sidebar list's height between its rows, within comfortable limits.
+
+        Tall windows get roomy rows that fill the sidebar; short windows keep compact rows
+        (the list scrolls only below ``NAV_ROW_MIN`` per row).
+        """
+        count = self.nav.count()
+        if not count:
+            return
+        viewport = self.nav.viewport()
+        row = max(NAV_ROW_MIN, min(NAV_ROW_MAX, viewport.height() // count))
+        size = QSize(viewport.width(), row)
+        for index in range(count):
+            item = self.nav.item(index)
+            if item.sizeHint() != size:
+                item.setSizeHint(size)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)

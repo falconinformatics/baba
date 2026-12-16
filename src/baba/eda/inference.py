@@ -125,12 +125,26 @@ def is_text_like(series: pd.Series) -> bool:
     )
 
 
+#: ``pandas.api.types.infer_dtype`` results (missing values skipped) for which every
+#: value has one Python type label; the per-value scan is skipped for them.
+_UNIFORM_LABELS = {"string": "str", "boolean": "bool", "integer": "int", "floating": "float"}
+
+
+def _uniform_label(values: pd.Series) -> str | None:
+    """The single type label of an object column's values, or None if mixed/other.
+
+    ``infer_dtype`` runs in C, so this avoids a Python-level pass over the column
+    in the common case of a column holding only strings (or only numbers).
+    """
+    return _UNIFORM_LABELS.get(ptypes.infer_dtype(values, skipna=True))
+
+
 def string_values(series: pd.Series) -> pd.Series:
     """Non-null values of a text-like column that are Python strings."""
     values = series.dropna()
     if isinstance(values.dtype, pd.CategoricalDtype):
         values = values.astype(object)
-    if values.dtype == object:
+    if values.dtype == object and _uniform_label(values) != "str":
         values = values[values.map(lambda v: isinstance(v, str))]
     return values.astype(str)
 
@@ -140,6 +154,11 @@ def python_value_types(series: pd.Series) -> dict[str, int]:
     values = series.dropna()
     if values.dtype != object:
         return {}
+    if values.empty:
+        return {}
+    label = _uniform_label(values)
+    if label is not None:
+        return {label: len(values)}
     counts = values.map(_type_label).value_counts()
     return {str(k): int(v) for k, v in counts.items()}
 

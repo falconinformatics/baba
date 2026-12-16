@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from pandas.api import types as ptypes
 
 from baba.eda.inference import is_text_like
 from baba.exceptions import CleaningError, ColumnNotFoundError
@@ -194,18 +195,24 @@ def transform_strings(series: pd.Series, func: Callable[[str], Any]) -> pd.Serie
     """Apply ``func`` to the string values only, preserving other values and dtype."""
     if isinstance(series.dtype, pd.CategoricalDtype):
         return transform_strings(series.astype(object), func).astype("category")
-    if is_string_dtype_series(series):
+    if is_string_dtype_series(series) or (
+        series.dtype == object and ptypes.infer_dtype(series, skipna=True) == "string"
+    ):
         mask = series.notna().to_numpy(dtype=bool)  # every present value is a str
     else:
         mask = series.map(lambda v: isinstance(v, str)).to_numpy(dtype=bool)
     if not mask.any():
         return series.copy()
     result = series.astype(object).copy()
-    # ``func`` is a pure string function: apply it once per distinct value.
-    codes, uniques = pd.factorize(series[mask].astype(object))
-    mapped = np.empty(len(uniques), dtype=object)
-    mapped[:] = [func(v) for v in uniques]
-    result[mask] = mapped[codes]
+    # ``func`` is a pure string function: apply it once per distinct value. The distinct
+    # values are found with a Python dict, not pd.factorize: pandas' string hash table
+    # compares text only up to the first NUL character, so "" and "\x00abc" would be
+    # merged and one value silently replaced by another.
+    present = series[mask].astype(object).tolist()
+    mapping = {value: func(value) for value in dict.fromkeys(present)}
+    mapped = np.empty(len(present), dtype=object)
+    mapped[:] = [mapping[value] for value in present]
+    result[mask] = mapped
     if is_string_dtype_series(series):
         return result.astype(series.dtype)
     return result

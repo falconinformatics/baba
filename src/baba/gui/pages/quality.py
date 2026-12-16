@@ -30,6 +30,7 @@ SEVERITY_COLUMN = 0
 class QualityPage(Page):
     title = "Data quality"
     nav_title = "Quality"
+    nav_icon = "nav-quality.svg"
     subtitle = "Issues found in the data, ranked by severity, with the recommended fix."
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:

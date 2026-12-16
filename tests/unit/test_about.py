@@ -21,7 +21,9 @@ else:  # pragma: no cover
 
 def test_full_tagline_is_exact() -> None:
     assert _brand.FULL_TAGLINE == "Make Data Trustworthy, Understand. Clean. Analyze."
-    assert _about.PRODUCT_TAGLINE == _brand.FULL_TAGLINE
+    # The About subtitle matches the sidebar logo box.
+    assert _about.PRODUCT_TAGLINE == "Make Data Trustworthy. Make Data Reliable."
+    assert f"{_brand.TAGLINE} {_brand.RELIABLE_LINE}" == _about.PRODUCT_TAGLINE
 
 
 def test_version_comes_from_the_version_module() -> None:
@@ -42,7 +44,7 @@ def test_authors_exactly_as_supplied() -> None:
         "Syeda Zoya",
         "Juveria Talha",
         "Insiya Maryam",
-        "RajuKumar Allam",
+        "Raju Kumar Allam",
         "Sasi Kumar A",
     )
 
@@ -65,7 +67,13 @@ def test_licence_declared_consistently() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "GNU General Public License v3.0 (GPL-3.0-only)" in readme
     assert "MIT" not in readme
-    assert _brand.FULL_TAGLINE in readme
+    # README opening (also the top of the PyPI description), matching the PyPI summary.
+    assert "<strong>Make Data Trustworthy. Make Data Reliable.</strong>" in readme
+    assert (
+        "Exploratory Data Analysis, Data Quality Assessment, Controlled Data Cleaning, "
+        "Validation &amp; Reporting"
+    ) in readme
+    assert "Make Data Trustworthy. Make Data Reliable." in project["description"]
     assert _about.LICENSE_NAME == "GNU General Public License v3.0 (GPL-3.0)"
     assert _about.LICENSE_DESCRIPTION == (
         "Baba is free software released under the GNU General Public License v3.0 (GPL-3.0). "

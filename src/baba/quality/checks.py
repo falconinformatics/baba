@@ -9,7 +9,7 @@ never as a confirmed error.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -149,7 +149,30 @@ class QualityReport:
 # Individual checks
 # ---------------------------------------------------------------------------
 
-CheckContext = tuple[pd.DataFrame, DatasetProfile, dict[str, ColumnTypeInfo], BABAConfig]
+
+@dataclass
+class CheckContext:
+    """Inputs shared by every check of one quality run.
+
+    It unpacks like the tuple it replaces (``df, profile, types, config = ctx``) and
+    remembers each column's string values, which several checks need, so they are
+    extracted once per run instead of once per check.
+    """
+
+    df: pd.DataFrame
+    profile: DatasetProfile
+    types: dict[str, ColumnTypeInfo]
+    config: BABAConfig
+    _texts: dict[str, pd.Series] = field(default_factory=dict, repr=False)
+
+    def __iter__(self) -> Iterator[Any]:
+        return iter((self.df, self.profile, self.types, self.config))
+
+    def texts(self, name: str) -> pd.Series:
+        """:func:`~baba.eda.inference.string_values` of column ``name`` (cached; read-only)."""
+        if name not in self._texts:
+            self._texts[name] = string_values(self.df[name])
+        return self._texts[name]
 
 
 def check_duplicate_rows(ctx: CheckContext) -> list[QualityIssue]:
@@ -217,7 +240,7 @@ def check_empty_columns(ctx: CheckContext) -> list[QualityIssue]:
 def _text_columns(ctx: CheckContext) -> list[tuple[str, pd.Series]]:
     df, _, types, _ = ctx
     return [
-        (name, string_values(df[name]))
+        (name, ctx.texts(name))
         for name, info in types.items()
         if info.semantic_type in (CATEGORICAL, MIXED) and is_text_like(df[name])
     ]
@@ -335,7 +358,7 @@ def _dominant_mapping(
 
 
 def check_inconsistent_categories(ctx: CheckContext) -> list[QualityIssue]:
-    df, profile, types, config = ctx
+    _, profile, types, config = ctx
     issues: list[QualityIssue] = []
     for name, info in types.items():
         p = profile[name]
@@ -345,7 +368,7 @@ def check_inconsistent_categories(ctx: CheckContext) -> list[QualityIssue]:
             continue
         if not 1 < p.distinct <= config.max_frequency_table:
             continue
-        counts = string_values(df[name]).value_counts()
+        counts = ctx.texts(name).value_counts()
         if info.boolean_like_text:
             forms = {str(v).strip().casefold() for v in counts.index}
             if len(forms) > 2:
@@ -417,7 +440,7 @@ def _clip(value: str, limit: int = 25) -> str:
 
 
 def check_mixed_types(ctx: CheckContext) -> list[QualityIssue]:
-    df, _, types, config = ctx
+    _, _, types, config = ctx
     issues: list[QualityIssue] = []
     for name, info in types.items():
         if info.semantic_type == MIXED:
@@ -440,7 +463,7 @@ def check_mixed_types(ctx: CheckContext) -> list[QualityIssue]:
             info.semantic_type == CATEGORICAL
             and 0.5 <= info.numeric_text_ratio < config.numeric_text_threshold
         ):
-            texts = string_values(df[name])
+            texts = ctx.texts(name)
             non_numeric = int((~numeric_text_mask(texts)).sum())
             issues.append(
                 QualityIssue(
@@ -459,12 +482,12 @@ def check_mixed_types(ctx: CheckContext) -> list[QualityIssue]:
 
 
 def check_numeric_as_text(ctx: CheckContext) -> list[QualityIssue]:
-    df, _, types, _ = ctx
+    _, _, types, _ = ctx
     issues: list[QualityIssue] = []
     for name, info in types.items():
         if not info.numeric_as_text:
             continue
-        texts = string_values(df[name])
+        texts = ctx.texts(name)
         failing = int((~numeric_text_mask(texts, decimal_comma=info.decimal_comma)).sum())
         if info.decimal_comma:
             separators: dict[str, Any] = {
@@ -696,7 +719,7 @@ def check_suspicious_values(ctx: CheckContext) -> list[QualityIssue]:
     for name, info in types.items():
         series = df[name]
         if info.semantic_type in (CATEGORICAL, MIXED) and is_text_like(series):
-            texts = string_values(series)
+            texts = ctx.texts(name)
             normalized = texts.str.strip().str.casefold()
             hits = normalized.isin(PLACEHOLDER_TOKENS)
             if hits.any():
@@ -823,7 +846,7 @@ def run_quality_checks(
     """Run every quality check and return the findings sorted by severity."""
     types = types if types is not None else infer_types(df, config)
     profile = profile if profile is not None else profile_dataset(df, config, types)
-    ctx: CheckContext = (df, profile, types, config)
+    ctx = CheckContext(df, profile, types, config)
     issues: list[QualityIssue] = []
     for check in ALL_CHECKS:
         issues.extend(check(ctx))

@@ -49,7 +49,9 @@ def type_distribution_figure(overview: DatasetOverview) -> Figure:
 class OverviewPage(Page):
     title = "Dataset overview"
     nav_title = "Overview"
+    nav_icon = "nav-overview.svg"
     subtitle = "Size, completeness and structure of the dataset at a glance."
+    show_subtitle = False  # kept only as the sidebar tooltip
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)

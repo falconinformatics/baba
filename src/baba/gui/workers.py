@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import traceback
 from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 
-from baba.exceptions import BABAError
+from baba.exceptions import BABAError, safe_error_text
 
 
 class WorkerSignals(QObject):
@@ -35,9 +34,9 @@ class Worker(QRunnable):
         except MemoryError:
             self.signals.failed.emit("Not enough memory to complete the operation.")
         except Exception as exc:  # report unexpected errors instead of crashing the GUI
-            # Only the exception type and message are shown, never cell data dumps.
-            detail = traceback.format_exception_only(type(exc), exc)[-1].strip()
-            self.signals.failed.emit(f"Unexpected error: {detail}")
+            # A third-party message can quote a cell value; safe_error_text masks quoted
+            # text and shortens the message.
+            self.signals.failed.emit(f"Unexpected error: {safe_error_text(exc)}")
         else:
             self.signals.finished.emit(result)
         finally:

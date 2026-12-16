@@ -8,6 +8,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from baba import _json
@@ -46,6 +47,14 @@ class CleaningOperation:
         merged = dict(spec.defaults)
         merged.update(self.params or {})
         self.params = merged
+        if isinstance(self.approved, np.bool_):
+            self.approved = bool(self.approved)
+        if self.approved is not None and not isinstance(self.approved, bool):
+            # Approval is the safety switch of a plan: a value such as "false" or 0 read
+            # from a file must never be taken as a yes (or a no) by truthiness.
+            raise CleaningError(
+                f"{self.operation}: 'approved' must be true, false or null, got {self.approved!r}."
+            )
         if self.approved is None:
             self.approved = spec.is_safe
         if not self.rationale:

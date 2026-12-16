@@ -1,6 +1,6 @@
 """Console entry point for the desktop GUI.
 
-The ``baba`` and ``baba-gui`` commands and ``python -m baba`` all call :func:`main`.
+The ``baba`` command and ``python -m baba`` both call :func:`main`.
 """
 
 from __future__ import annotations

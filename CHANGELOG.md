@@ -2,6 +2,134 @@
 
 All notable changes to Baba are recorded here.
 
+## 0.8.9
+
+Not yet released.
+
+### Behaviour changes to be aware of
+
+- Installing Baba creates one launcher, `baba`. The duplicate `baba-gui` command (an alias
+  kept since 0.6.1) is no longer installed. Start the GUI with `baba` or `python -m baba`.
+  Upgrading with pip removes the old `baba-gui` launcher together with the previous version.
+
+### Fixed
+
+- **Text cleaning could replace a value with a different one.** Text operations (trimming,
+  case changes, blank-to-missing and others) de-duplicated values with a pandas routine that
+  compares text only up to the first NUL character, so `"x"` and `"x\x00y"`, or `""` and
+  `"\x00secret"`, were treated as the same value and one could silently overwrite the other,
+  including in the default safe clean. Values are now compared exactly.
+- `treat_outliers` with `action="clip"` turned an integer column into floats even when nothing
+  was clipped, and turned `inf` into the finite bound. Columns without outliers are now left
+  untouched, and infinite values are no longer treated as outliers (a warning suggests
+  `replace_with_missing`).
+- A plan file with `"approved": "false"`, `"no"`, `1` or another non-boolean value was treated as
+  approved. Only `true`, `false` and `null` are accepted now; anything else raises
+  `CleaningError`. NumPy booleans are still accepted.
+- Converting a column with infinite values to integers blamed "fractional values"; the error
+  now names the infinite values and how to handle them.
+- A CSV file with an unclosed quotation mark suggested `on_bad_lines="skip"`, which cannot help;
+  the message now says to fix the unbalanced quotation mark.
+- Desktop application: **Reset** is refused with a message while a cleaning task is still
+  running, instead of racing with it.
+
+### Security
+
+- When a post-condition check could not run, the error text stored in the cleaning history is
+  now sanitised like other error messages (quoted values removed, length limited).
+- The desktop application no longer shows raw exception text for unexpected errors; the same
+  sanitising applies.
+- Formula protection is now checked against an exact reference on random and adversarial
+  input (NUL, invisible and other leading characters) by a regression test.
+
+### Performance
+
+- Less repeated work on text-heavy data: text scans skip the per-value type check when pandas
+  reports a uniform column, formula protection in CSV and XLSX exports examines only values
+  whose first character could start a formula, quality checks share each column's text values
+  instead of recomputing them, and `validate()` reuses the metrics of the original data.
+
+### Compatibility
+
+- Python 3.14 is listed as supported (classifier and README) after the full test suite passed
+  on it locally on Windows and in CI on Windows and Linux.
+
+### Documentation
+
+- The README was reorganised into a shorter introduction; the detailed reference moved to
+  `docs/`: [API reference](docs/api-reference.md), [desktop application guide](docs/gui-guide.md),
+  [cleaning and validation](docs/cleaning-and-validation.md) and
+  [security and privacy](docs/security-and-privacy.md).
+  Every Python example in them is run by the tests, and every link between them is checked.
+- Screenshots were recaptured from this version of the desktop application.
+- A stale statement that `treat_outliers` and `parse_dates` ignore `BABAConfig` was removed;
+  they have used the engine's configuration since 0.6.9.
+
+### Desktop interface
+
+- Sidebar: every page has an outline icon, and the EDA page is listed as **Analyze** (its page
+  title is unchanged). The selected page is a pale sky-blue pill with navy text and icon
+  (previously classic blue with white text). Labels and icons are larger, and the rows grow
+  with the window so the list fills the sidebar (compact rows on small windows).
+- Sidebar logo: larger logo and text, "Make Data Trustworthy." over "Make Data Reliable.",
+  in white directly on the navy sidebar (no white plate; the logo's shapes are unchanged).
+  The HTML report keeps "Understand. Clean. Analyze.".
+- Overview: each summary tile is a compact white line with the name on the left and the
+  value on the right, both in bold (in a very narrow window a tile puts the name above the
+  value instead of cutting either off); the subtitle line under the page title was removed
+  (it is still the sidebar tooltip).
+- Analyze > Missing values: the summary is a coloured banner at the top (orange when values
+  are missing, green when none are), with the table and the chart side by side below it; the
+  chart is never squeezed to a sliver.
+- Analyze > Correlation and Outliers: the Method picker is highlighted like the Chart picker.
+  Correlation shows a banner with the number of strong correlations (|r| at or above the
+  configured threshold); the list of strong pairs appears beside the heatmap only when there
+  are any, so the heatmap gets the full width otherwise. The heatmap and its colorbar are
+  centred in their panel (previously pushed to the right in a wide window; this also applies
+  to the heatmap in reports), and it keeps a readable width beside the list in small windows.
+- Charts: switching to a new chart no longer briefly leaves the previous one painted behind
+  it.
+- Analyze > Scatter: the X and Y column pickers are sky blue.
+- About: the subtitle is "Make Data Trustworthy. Make Data Reliable."; product and company
+  share one card without heading bands, the Baba icon is larger, "Company" sits on the same
+  line as the company name with the Falcon Informatics logo centred below it, and the
+  copyright line is at the bottom right; Licences sits below Authors. The product
+  description now opens with "Brings together data understanding, preparation, cleaning,
+  transformation and visualization in one place." The page fits without scrolling at the
+  default window size (tighter paragraph spacing, product details in two columns); in narrow
+  windows the details switch to one column (and the copyright to its own line) so nothing is
+  cut off, and very short windows still scroll.
+- Action buttons (Open a file…, Run validation, Plot, Run safe operations, Run safe +
+  approved operations, Export everything to a folder…) are pale green with green text and a
+  darker green left edge, matching the green "passed" messages (previously classic blue;
+  Plot was briefly navy during this release's work).
+- Window title bar: the application icon is larger (28 px) and the title sits closer to it.
+- Tabs (Analyze and Validation) are drawn as separate boxes so they read as buttons; the
+  selected tab is pale sky-blue with a classic-blue outline.
+- Analyze > Column detail: the column name and section headings ("Statistics", "Most frequent
+  values" and so on) are boxed, the detail rows are bold, and the Chart picker is highlighted
+  with a blue outline.
+- Window title: just `Baba` (the tagline is in the logo box; the version stays in the sidebar
+  footer and on the About page).
+- Import page: shorter texts ("All processing happens locally. Your data never leaves this
+  device."; the file-type list is smaller and no longer repeats the drag-and-drop note, which
+  still works); the worksheet / import-notes hint was removed and the CSV encoding and
+  delimiter options sit side by side on one row (the worksheet picker still appears for
+  workbooks with several sheets, and import notes still appear after loading); the status
+  line reads `Loaded: <file>` with `shape: (<rows> rows × <columns> columns)` on a second line;
+  and the file details are shown bold in an aligned two-column layout.
+
+### Packaging and metadata
+
+- CI builds and installs the wheel and sdist with Python 3.10 and 3.14 on Windows and Linux, and
+  checks that upgrading from 0.6.9 removes its `baba-gui` launcher.
+- Author name corrected to **Raju Kumar Allam** (package metadata, README and About page).
+- New PyPI summary: "Make Data Trustworthy. Make Data Reliable."
+- README (the PyPI project description) now opens with the same two lines: **Make Data
+  Trustworthy. Make Data Reliable.** and "Exploratory Data Analysis, Data Quality Assessment,
+  Controlled Data Cleaning, Validation & Reporting". The desktop application's sidebar and
+  About page keep their taglines.
+
 ## 0.6.9
 
 Release date: 15 December 2026.

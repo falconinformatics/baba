@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from baba.exceptions import BABAError, ExportError
@@ -188,6 +189,19 @@ def is_formula_risk(value: object) -> bool:
     return _PLAIN_NUMBER.fullmatch(stripped.rstrip()) is None
 
 
+def _may_start_formula(char: object) -> bool:
+    """Whether a value starting with ``char`` can be a formula risk (see is_formula_risk).
+
+    A risky value starts with a formula character, or with whitespace or an invisible
+    (category C or Z) character that :func:`is_formula_risk` looks past.
+    """
+    return (
+        isinstance(char, str)
+        and char != ""
+        and (char in _FORMULA_STARTS or char.isspace() or unicodedata.category(char)[0] in "CZ")
+    )
+
+
 def _risky_mask(series: pd.Series) -> pd.Series:
     if not (
         series.dtype == object
@@ -196,7 +210,20 @@ def _risky_mask(series: pd.Series) -> pd.Series:
     ):
         return pd.Series(False, index=series.index)
     values = series.astype(object)
-    return pd.Series(values.map(is_formula_risk).to_numpy(dtype=bool), index=series.index)
+    mask = np.zeros(len(values), dtype=bool)
+    try:
+        first = values.str[:1]
+    except AttributeError:  # the column holds no text at all
+        return pd.Series(mask, index=series.index)
+    # Only values whose first character could begin a formula need the exact check; there
+    # are few distinct first characters, so they are classified once each. A Python set
+    # finds them: pandas' unique() would treat "\x00" as "" (it compares text only up to
+    # the first NUL character) and miss a NUL-prefixed formula.
+    starts = [c for c in set(first.dropna().tolist()) if _may_start_formula(c)]
+    if starts:
+        candidates = first.isin(starts).to_numpy(dtype=bool)
+        mask[candidates] = values[candidates].map(is_formula_risk).to_numpy(dtype=bool)
+    return pd.Series(mask, index=series.index)
 
 
 def _protect_frame(df: pd.DataFrame, index: bool) -> tuple[pd.DataFrame, int, int]:

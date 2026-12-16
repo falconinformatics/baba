@@ -142,3 +142,22 @@ def test_multi_column_charts(numeric_df: pd.DataFrame, messy_df: pd.DataFrame) -
     assert isinstance(viz.missing_values_chart(messy_df), Figure)
     assert isinstance(viz.missing_matrix(messy_df), Figure)
     assert isinstance(viz.missing_values_chart(numeric_df), Figure)
+
+
+@pytest.mark.parametrize("figsize", [(12.0, 5.0), (6.0, 5.0)])
+def test_correlation_heatmap_is_centred_in_a_wide_canvas(figsize: tuple[float, float]) -> None:
+    rng = np.random.default_rng(0)
+    df = pd.DataFrame(rng.normal(size=(50, 5)), columns=list("abcde"))
+    fig = viz.correlation_heatmap(df.corr())
+    fig.set_size_inches(*figsize)  # the desktop panel is often much wider than tall
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    canvas = FigureCanvasAgg(fig)
+    canvas.draw()
+    renderer = canvas.get_renderer()
+    boxes = [ax.get_tightbbox(renderer) for ax in fig.axes]  # heatmap and colorbar
+    left = min(b.x0 for b in boxes)
+    right = max(b.x1 for b in boxes)
+    width = fig.bbox.width
+    # equal space on both sides of heatmap + colorbar (within 3 % of the width)
+    assert abs(left - (width - right)) <= 0.03 * width
