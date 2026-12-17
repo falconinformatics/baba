@@ -555,7 +555,8 @@ def _infer_column(series: pd.Series, name: str, info: SourceInfo) -> tuple[pd.Se
     plain = stripped.str.fullmatch(_PLAIN_NUMBER)
     if plain.all():
         places = stripped.str.extract(r"\.(\d+)$", expand=False).str.len().fillna(0)
-        trailing_zero = stripped.str.contains(r"\.\d*0$", regex=True)
+        # zeros a float cannot write back: "1.10", "2.00" (but "52000.0" round-trips)
+        trailing_zero = stripped.str.contains(r"\.(?:\d*[1-9]0+|00+)$", regex=True)
         if trailing_zero.any():
             if places.nunique() == 1:
                 info.column_formats[name] = {"kind": "decimal", "places": int(places.iloc[0])}

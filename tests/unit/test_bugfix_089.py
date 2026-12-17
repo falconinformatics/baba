@@ -89,6 +89,15 @@ def test_bug001_varying_decimals_with_trailing_zeros_are_reported(tmp_path: Path
     assert any("trailing decimal zeros" in w for w in b.source_info.warnings)
 
 
+def test_bug001_pandas_written_floats_load_without_warnings(tmp_path: Path) -> None:
+    # "52000.0" is how pandas writes a whole float; it round-trips, so no warning
+    b = BABA(_write(tmp_path / "w.csv", "v\n52000.0\n41368.42\n100.5\n"))
+    assert not any("trailing" in w for w in b.source_info.warnings)
+    out = tmp_path / "out.csv"
+    b.export(out)
+    assert out.read_text(encoding="utf-8").splitlines() == ["v", "52000.0", "41368.42", "100.5"]
+
+
 def test_bug001_mixed_boolean_spellings_and_text_columns(tmp_path: Path) -> None:
     b = BABA(_write(tmp_path / "b.csv", "f,t\nTRUE,yes\nfalse,no\ntrue,maybe\n"))
     assert b.data["f"].tolist() == [True, False, True]

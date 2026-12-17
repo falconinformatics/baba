@@ -40,11 +40,15 @@ The sidebar lists the pages in the order of a typical session. Long tasks run in
 
 ## Screenshots
 
-Captured from BABA 0.8.9 on Windows, using the synthetic customer data from the [`examples`](../examples) folder.
+Captured from BABA 0.8.91 on Windows, using the synthetic customer data from the [`examples`](../examples) folder.
 
 ![The Import page after opening a CSV file](images/baba-main.png)
 
 *Import: the loaded file with its details.*
+
+![The Overview page with dataset metrics and charts](images/baba-overview.png)
+
+*Overview: size, column types, completeness, duplicates and missing values.*
 
 ![The Explorer page showing a paged table with shaded missing values](images/baba-data-preview.png)
 
