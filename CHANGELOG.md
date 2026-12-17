@@ -2,9 +2,32 @@
 
 All notable changes to Baba are recorded here.
 
+## 0.8.91
+
+Release date: 17 December 2026.
+
+### Changes
+
+- Numbers are never shown or written in scientific notation (`1.2e+06`, `1e-07`): the
+  Explorer, statistics, HTML report, cleaning plan, chart axes and CSV export use plain
+  decimals. The Explorer shows every stored digit instead of 6 significant digits.
+- CSV import keeps values as written: leading zeros (`00123`), a leading `+` and very large
+  integers stay text; fixed decimals (`1.10`), whole-number IDs with gaps (`1000`, not
+  `1000.0`) and boolean spellings (`TRUE`) are written back the same way on export.
+- The safe clean keeps zero-width joiners (Persian, Arabic, Indic text and emoji).
+- Excel formula cells without stored results are reported and their columns are not
+  removed by the safe clean.
+- Export everything asks before replacing existing files.
+- The duplicate-row preview reports the number of rows the safe clean removes; no
+  cleaning step can remove every row or column; `True`/`False` are refused as fill values
+  for numeric columns; statistics of integers above 2^53 are exact; the missing-value bands
+  follow the configured thresholds; the Cleaning page gives the approval table more room.
+- GUI: Import has Browse file… and Process buttons; sidebar labels are larger; Explorer and
+  Cleaning have "Select all"; the PyPI summary lists the four capabilities.
+
 ## 0.8.9
 
-Not yet released.
+Release date: 16 December 2026.
 
 ### Behaviour changes to be aware of
 

@@ -7,6 +7,7 @@ from typing import Any
 import pandas as pd
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QHBoxLayout,
     QLabel,
@@ -26,6 +27,10 @@ from baba.gui.state import AppState
 from baba.gui.widgets import make_table_view, set_frame
 
 ALL_COLUMNS = "All columns"
+#: Width range of the column checklist: wide enough for "name  [type, dtype]", and no
+#: wider, so the data table gets the rest of the page.
+COLUMN_LIST_MIN_WIDTH = 170
+COLUMN_LIST_MAX_WIDTH = 300
 
 
 class ExplorerPage(Page):
@@ -45,6 +50,7 @@ class ExplorerPage(Page):
         self.search.setPlaceholderText("Search values (case-insensitive)…")
         self.search.returnPressed.connect(self.apply_search)
         self.search_column = QComboBox()
+        self.search_column.setProperty("variant", "skySubtle")
         self.search_button = QPushButton("Search")
         self.search_button.clicked.connect(self.apply_search)
         self.clear_button = QPushButton("Clear")
@@ -55,18 +61,30 @@ class ExplorerPage(Page):
         controls.addWidget(self.clear_button)
         self.layout_.addLayout(controls)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter = splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setHandleWidth(6)  # a narrow gutter between the checklist and the table
         left = QWidget()
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.addWidget(QLabel("Columns (uncheck to hide)"))
+        self.columns_heading = QLabel("Columns (uncheck to hide)")
+        left_layout.addWidget(self.columns_heading)
         self.column_list = QListWidget()
         self.column_list.itemChanged.connect(self._toggle_column)
-        left_layout.addWidget(self.column_list)
+        left_layout.addWidget(self.column_list, 1)
+        # Below the list: shows checked when every column is shown, partly checked when
+        # only some are; clicking it shows every column (or hides all when all are shown).
+        self.select_all = QCheckBox("Select all")
+        self.select_all.setTristate(True)
+        self.select_all.setToolTip("Show every column")
+        self.select_all.clicked.connect(self._select_all_clicked)
+        left_layout.addWidget(self.select_all)
+        left.setMinimumWidth(COLUMN_LIST_MIN_WIDTH)
         splitter.addWidget(left)
         self.table = make_table_view()
         splitter.addWidget(self.table)
-        splitter.setStretchFactor(1, 4)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setCollapsible(0, False)
         self.layout_.addWidget(splitter, 1)
 
         pager = QHBoxLayout()
@@ -101,6 +119,8 @@ class ExplorerPage(Page):
             item.setCheckState(Qt.CheckState.Checked)
             self.column_list.addItem(item)
         self.column_list.blockSignals(False)
+        self._sync_select_all()
+        self._fit_column_list()
         self.search_column.clear()
         self.search_column.addItems([ALL_COLUMNS, *engine.columns])
         self.search.clear()
@@ -121,7 +141,13 @@ class ExplorerPage(Page):
         )
 
     def clear_search(self) -> None:
+        """Clear the search text and set the column filter back to "All columns".
+
+        The column checklist (which columns are shown) and the data are not changed.
+        """
         self.search.clear()
+        if self.search_column.count():
+            self.search_column.setCurrentIndex(0)  # ALL_COLUMNS
         if self.state.engine is not None:
             self._set_view(self.engine.data)
 
@@ -166,3 +192,52 @@ class ExplorerPage(Page):
 
     def _toggle_column(self, _item: QListWidgetItem) -> None:
         self._apply_hidden()
+        self._sync_select_all()
+
+    def _checked_count(self) -> int:
+        return sum(
+            self.column_list.item(i).checkState() == Qt.CheckState.Checked
+            for i in range(self.column_list.count())
+        )
+
+    def _sync_select_all(self) -> None:
+        """Mirror the checklist in the "Select all" box: all, some or none checked."""
+        total, checked = self.column_list.count(), self._checked_count()
+        if total and checked == total:
+            state = Qt.CheckState.Checked
+        elif checked:
+            state = Qt.CheckState.PartiallyChecked
+        else:
+            state = Qt.CheckState.Unchecked
+        self.select_all.blockSignals(True)
+        self.select_all.setCheckState(state)
+        self.select_all.blockSignals(False)
+        self.select_all.setEnabled(total > 0)
+
+    def _select_all_clicked(self) -> None:
+        total = self.column_list.count()
+        target = (
+            Qt.CheckState.Unchecked
+            if total and self._checked_count() == total
+            else Qt.CheckState.Checked
+        )
+        self.column_list.blockSignals(True)
+        for i in range(total):
+            self.column_list.item(i).setCheckState(target)
+        self.column_list.blockSignals(False)
+        self._apply_hidden()
+        self._sync_select_all()
+
+    def _fit_column_list(self) -> None:
+        """Size the checklist to its longest entry so the table gets the remaining width."""
+        frame = 2 * self.column_list.frameWidth()
+        padding = 12  # item padding (the hint already includes the check box)
+        scrollbar = self.column_list.verticalScrollBar().sizeHint().width()
+        content = max(
+            self.column_list.sizeHintForColumn(0) + padding + scrollbar + frame,
+            self.columns_heading.sizeHint().width(),
+            self.select_all.sizeHint().width(),
+        )
+        width = min(max(content, COLUMN_LIST_MIN_WIDTH), COLUMN_LIST_MAX_WIDTH)
+        total = sum(self.splitter.sizes()) or self.splitter.width()
+        self.splitter.setSizes([width, max(total - width, 1)])

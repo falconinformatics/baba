@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import numpy as np
@@ -26,6 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from baba._numbers import format_cell, format_statistic
 from baba.theme import NAVY, TOKENS
 
 _Index = QModelIndex | QPersistentModelIndex
@@ -74,10 +74,8 @@ def status_label(text: str = "") -> QLabel:
 def _format(value: Any) -> str:
     if value is None:
         return ""
-    if isinstance(value, float):
-        if math.isnan(value):
-            return ""
-        return f"{value:.6g}"
+    if isinstance(value, (float, np.floating)):
+        return format_cell(value)
     try:
         if pd.isna(value):
             return ""
@@ -102,10 +100,14 @@ class DataFrameModel(QAbstractTableModel):
         frame: pd.DataFrame | None = None,
         show_index: bool = False,
         highlight_missing: bool = False,
+        statistics: bool = False,
     ) -> None:
         super().__init__()
         self._frame = frame if frame is not None else pd.DataFrame()
         self._show_index = show_index
+        #: Numbers use :func:`format_statistic` (no scientific notation) instead of the
+        #: compact data format.
+        self.statistics = statistics
         #: Shade missing cells. On for raw data; off for derived tables, where an
         #: empty cell (e.g. "mean" of a text column) is not a missing value.
         self.highlight_missing = highlight_missing
@@ -131,7 +133,11 @@ class DataFrameModel(QAbstractTableModel):
             return None
         value = self._frame.iat[index.row(), index.column()]
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
-            text = _format(value)
+            text = (
+                format_statistic(value)
+                if self.statistics and not _is_missing(value)
+                else _format(value)
+            )
             if role == Qt.ItemDataRole.ToolTipRole and not text and _is_missing(value):
                 return "Missing value"
             return text if role == Qt.ItemDataRole.DisplayRole else (text[:500] or None)
@@ -180,14 +186,19 @@ def set_frame(
     frame: pd.DataFrame,
     show_index: bool = False,
     highlight_missing: bool = False,
+    statistics: bool = False,
 ) -> None:
-    """Show ``frame`` in ``view`` (creating a model if needed) and size the columns."""
+    """Show ``frame`` in ``view`` (creating a model if needed) and size the columns.
+
+    ``statistics=True`` shows numbers with :func:`format_statistic`.
+    """
     model = view.model()
     if not isinstance(model, DataFrameModel):
-        model = DataFrameModel(frame, show_index, highlight_missing)
+        model = DataFrameModel(frame, show_index, highlight_missing, statistics)
         view.setModel(model)
     else:
         model.highlight_missing = highlight_missing
+        model.statistics = statistics
         model.set_frame(frame)
     view.resizeColumnsToContents()
     header = view.horizontalHeader()

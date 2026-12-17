@@ -139,7 +139,7 @@ local file resolves the same dependencies as `pip install baba` from PyPI.
 4. Build from a clean checkout (`rm -rf dist build src/*.egg-info`, then `python -m build`),
    run `twine check --strict dist/*` and the clean-environment checks above.
 5. Tag the release commit on `main` and push the tag, for example
-   `git tag -a v0.8.9 -m "Baba v0.8.9"` then `git push origin v0.8.9`. Pushing a tag that
+   `git tag -a v0.8.91 -m "Baba v0.8.91"` then `git push origin v0.8.91`. Pushing a tag that
    starts with `v` runs the **Publish to PyPI** workflow
    (`.github/workflows/publish.yml`), which publishes automatically with PyPI Trusted
    Publishing (no API token). The workflow checks that the tag equals

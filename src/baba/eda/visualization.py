@@ -10,18 +10,20 @@ from __future__ import annotations
 import base64
 import io
 import warnings
-from typing import Literal
+from typing import Any, Literal
 
 import matplotlib
 import matplotlib.colors
 import matplotlib.font_manager
 import matplotlib.patches
 import matplotlib.text
+import matplotlib.ticker
 import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
 
 from baba import theme
+from baba._numbers import significant
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.statistics import arithmetic_overflows, finite_values, safe_value_counts
 
@@ -132,7 +134,17 @@ def apply_theme(fig: Figure, grid: Literal["x", "y", "both"] | None = "y") -> Fi
             ax.set_axisbelow(True)
             ax.grid(True, axis=grid, color=GRID, linewidth=0.9)
         ax.set_facecolor("white")
+        _plain_tick_labels(ax)
     return fig
+
+
+def _plain_tick_labels(ax: Any) -> None:
+    """Axis numbers as plain decimals: no ``1e6`` multiplier and no offset."""
+    for axis in (ax.xaxis, ax.yaxis):
+        formatter = axis.get_major_formatter()
+        if isinstance(formatter, matplotlib.ticker.ScalarFormatter):
+            formatter.set_scientific(False)
+            formatter.set_useOffset(False)
 
 
 def _message(fig: Figure, text: str) -> Figure:
@@ -336,9 +348,9 @@ def missing_values_chart(df: pd.DataFrame, config: BABAConfig = DEFAULT_CONFIG) 
     limited = pct.head(config.max_plot_columns)
     high, moderate = config.high_missing_threshold, config.moderate_missing_threshold
     levels = {
-        ACCENT: f"High (≥ {high:g}%)",
-        CATEGORICAL[3]: f"Moderate ({moderate:g}–{high:g}%)",
-        PRIMARY: f"Low (< {moderate:g}%)",
+        ACCENT: f"High (≥ {significant(high, 6)}%)",
+        CATEGORICAL[3]: f"Moderate ({significant(moderate, 6)}–{significant(high, 6)}%)",
+        PRIMARY: f"Low (< {significant(moderate, 6)}%)",
     }
     colors = [
         ACCENT if v >= high else CATEGORICAL[3] if v >= moderate else PRIMARY for v in limited

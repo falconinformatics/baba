@@ -33,6 +33,12 @@ LOGO_WIDTH = 148
 COMPACT_BELOW = 940
 #: The Baba icon is square and fills the logo column's width.
 PRODUCT_ICON_SIZE = LOGO_WIDTH
+#: Card padding and the gap between cards: roomy enough that the three cards fill the
+#: page at the default window size instead of leaving a wide empty band below them.
+CARD_MARGINS = (22, 14, 22, 14)
+CARD_GAP = 12
+#: Line height of the product description, in percent of the font size.
+DESCRIPTION_LINE_HEIGHT = 120
 
 
 class InfoIcon(QWidget):
@@ -95,8 +101,8 @@ def card(title: str, heading: bool = True) -> tuple[QFrame, QVBoxLayout]:
     frame.setObjectName("aboutCard")
     frame.setAccessibleName(title)
     layout = QVBoxLayout(frame)
-    layout.setContentsMargins(20, 14, 20, 14)
-    layout.setSpacing(8)
+    layout.setContentsMargins(*CARD_MARGINS)
+    layout.setSpacing(10)
     if heading:
         label = QLabel(title)
         label.setObjectName("aboutCardTitle")
@@ -135,16 +141,22 @@ def details_grid(rows: list[tuple[str, QWidget]], columns: int = 1) -> QGridLayo
     grid = QGridLayout()
     grid.setContentsMargins(0, 0, 0, 0)
     grid.setHorizontalSpacing(28)
-    grid.setVerticalSpacing(6)
+    grid.setVerticalSpacing(8)
     place_pairs(grid, detail_pairs(rows), columns)
     return grid
 
 
-def paragraphs_html(paragraphs: tuple[str, ...]) -> str:
-    """Escaped paragraphs with a small gap between them (instead of a blank line)."""
+def paragraphs_html(paragraphs: tuple[str, ...], justify: bool = False) -> str:
+    """Escaped paragraphs with a small gap between them (instead of a blank line).
+
+    ``justify=True`` sets the text flush with both margins (the last line of each paragraph
+    stays left-aligned, so short lines are never stretched) with a comfortable line height.
+    """
+    align = ' align="justify"' if justify else ""
+    height = f" line-height:{DESCRIPTION_LINE_HEIGHT}%;" if justify else ""
     return "".join(
-        f'<p style="margin-top:0; margin-bottom:{6 if i < len(paragraphs) - 1 else 0}px">'
-        f"{escape(text)}</p>"
+        f'<p{align} style="margin-top:0; margin-bottom:{8 if i < len(paragraphs) - 1 else 0}px;'
+        f'{height}">{escape(text)}</p>'
         for i, text in enumerate(paragraphs)
     )
 
@@ -174,7 +186,7 @@ class AboutPage(Page):
         content.setObjectName("aboutContent")
         column = QVBoxLayout(content)
         column.setContentsMargins(0, 4, 6, 4)
-        column.setSpacing(12)
+        column.setSpacing(CARD_GAP)
         column.addWidget(self._product_and_company_card())
         column.addWidget(self._authors_card())
         column.addWidget(self._licence_card())  # below the authors
@@ -245,10 +257,10 @@ class AboutPage(Page):
         cell_layout.addStretch(1)
         row.addWidget(cell)
         text = QVBoxLayout()
-        text.setSpacing(6)
+        text.setSpacing(8)
         name = QLabel(_about.PRODUCT_NAME)
         name.setObjectName("aboutName")
-        description = QLabel(paragraphs_html(_about.PRODUCT_DESCRIPTION_PARAGRAPHS))
+        description = QLabel(paragraphs_html(_about.PRODUCT_DESCRIPTION_PARAGRAPHS, justify=True))
         description.setObjectName("aboutText")
         description.setTextFormat(Qt.TextFormat.RichText)
         description.setWordWrap(True)
@@ -256,9 +268,9 @@ class AboutPage(Page):
         self.description_label = description
         text.addWidget(name)
         text.addWidget(description)
-        text.addSpacing(2)
+        text.addSpacing(4)
         text.addWidget(rule())
-        text.addSpacing(2)
+        text.addSpacing(4)
         self.version_value = value_label(_about.version())
         # two columns when there is room: version and licence, then the two dates
         self._product_pairs = detail_pairs(
@@ -272,7 +284,7 @@ class AboutPage(Page):
         self._product_grid = QGridLayout()
         self._product_grid.setContentsMargins(0, 0, 0, 0)
         self._product_grid.setHorizontalSpacing(28)
-        self._product_grid.setVerticalSpacing(6)
+        self._product_grid.setVerticalSpacing(8)
         text.addLayout(self._product_grid)  # filled by _arrange
         row.addLayout(text, 1)
         return row

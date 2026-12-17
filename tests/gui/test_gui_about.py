@@ -111,7 +111,8 @@ def test_custom_title_bar(qtbot) -> None:  # type: ignore[no-untyped-def]
     assert bar.height() == TITLE_BAR_HEIGHT and 42 <= TITLE_BAR_HEIGHT <= 48
     assert win.windowFlags() & Qt.WindowType.FramelessWindowHint
     assert bar.title.text() == win.windowTitle() == window_title()
-    assert bar.title.text() == "Baba"  # tagline in the logo box, version in the footer
+    # product and company with a single dash; tagline in the logo box, version in the footer
+    assert bar.title.text() == "Baba - Falcon Informatics"
     # a larger icon, with the title close beside it
     pixmap = bar.icon.pixmap()
     assert round(pixmap.width() / pixmap.devicePixelRatio()) == TITLE_BAR_ICON == 28

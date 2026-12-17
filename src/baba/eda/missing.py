@@ -74,6 +74,49 @@ class MissingValueReport:
         }
 
 
+#: Lower edge of the "moderate" band; below it a column has only a little missing.
+LOW_MISSING_PERCENT = 5.0
+
+
+def _pct_label(value: float) -> str:
+    text = f"{value:.4f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def missing_distribution(percents: list[float], config: BABAConfig) -> dict[str, int]:
+    """Count columns per missing-value band, using the configured thresholds.
+
+    Bands: none, under 5%, up to ``moderate_missing_threshold``, up to
+    ``high_missing_threshold`` and at or above it. A column at exactly a threshold
+    belongs to the higher band, matching the ``>=`` used by the suggestions and quality
+    checks. The defaults give the labels ``0%``, ``0-5%``, ``5-30%``, ``30-50%`` and
+    ``>=50%``.
+    """
+    moderate = config.moderate_missing_threshold
+    high = config.high_missing_threshold
+    low = min(LOW_MISSING_PERCENT, moderate)
+    bands = [
+        ("0%", None),
+        (f"0-{_pct_label(low)}%", low),
+        (f"{_pct_label(low)}-{_pct_label(moderate)}%", moderate),
+        (f"{_pct_label(moderate)}-{_pct_label(high)}%", high),
+    ]
+    distribution = {label: 0 for label, _ in bands}
+    top = f">={_pct_label(high)}%"
+    distribution[top] = 0
+    for pct in percents:
+        if pct == 0:
+            distribution["0%"] += 1
+            continue
+        for label, upper in bands[1:]:
+            if upper is not None and pct < upper:
+                distribution[label] += 1
+                break
+        else:
+            distribution[top] += 1
+    return distribution
+
+
 def suggest_missing_treatment(
     profile: ColumnProfile, config: BABAConfig = DEFAULT_CONFIG
 ) -> tuple[str, str | None]:
@@ -154,19 +197,7 @@ def missing_value_analysis(
         )
     columns.sort(key=lambda c: c.missing, reverse=True)
 
-    distribution = {"0%": 0, "0-5%": 0, "5-30%": 0, "30-50%": 0, ">=50%": 0}
-    for p in profile:
-        pct = p.missing_percent
-        if pct == 0:
-            distribution["0%"] += 1
-        elif pct < 5:
-            distribution["0-5%"] += 1
-        elif pct < 30:
-            distribution["5-30%"] += 1
-        elif pct < 50:
-            distribution["30-50%"] += 1
-        else:
-            distribution[">=50%"] += 1
+    distribution = missing_distribution([p.missing_percent for p in profile], config)
 
     affected = [c.column for c in columns]
     return MissingValueReport(

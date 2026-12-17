@@ -7,6 +7,7 @@ risks, so a person decides.
 
 from __future__ import annotations
 
+from baba._numbers import significant
 from baba.cleaning.plan import CleaningOperation, CleaningPlan
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.missing import MissingValueReport
@@ -15,7 +16,9 @@ from baba.eda.profiling import DatasetProfile
 from baba.quality.checks import QualityIssue, QualityReport
 
 RISKS: dict[str, str] = {
-    "normalize_unicode_spaces": "None expected: only invisible characters change.",
+    "normalize_unicode_spaces": "Very low: invisible control characters are removed and "
+    "special spaces become plain spaces. Joiners used in Persian, Arabic and Indic text and "
+    "in emoji are kept.",
     "trim_whitespace": "Very low: values that intentionally start/end with spaces change.",
     "whitespace_to_missing": "Low: blank text becomes missing and is counted as missing.",
     "drop_empty_rows": "None: the rows contain no values.",
@@ -132,7 +135,8 @@ def recommend_cleaning(
                     params={"method": outliers.method, "action": "clip"},
                     issue="Statistical outliers",
                     rationale=f"{result.count} value(s) ({result.percent:.1f}%) fall outside "
-                    f"[{result.lower:.4g}, {result.upper:.4g}] by the {outliers.method.upper()} "
+                    f"[{significant(result.lower)}, {significant(result.upper)}] "
+                    f"by the {outliers.method.upper()} "
                     "method. Review them before deciding; they may be valid.",
                     risks=RISKS["treat_outliers"],
                 )

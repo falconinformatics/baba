@@ -75,7 +75,15 @@ def drop_duplicates_by_keys(
 
 def _verify_no_empty_rows(df: pd.DataFrame, _c: list[str], _p: dict[str, Any]) -> list[str]:
     count = int(df.isna().all(axis=1).sum())
+    if count and count == len(df):
+        return []  # every row is empty: kept on purpose, see drop_empty_rows
     return [f"{count} empty row(s) remain."] if count else []
+
+
+EVERYTHING_EMPTY = (
+    "Every {what} is empty, so none was removed: removing them all would leave a dataset "
+    "with no {plural}. Check that the file was read correctly."
+)
 
 
 @register(
@@ -87,12 +95,19 @@ def _verify_no_empty_rows(df: pd.DataFrame, _c: list[str], _p: dict[str, Any]) -
     verify=_verify_no_empty_rows,
 )
 def drop_empty_rows(df: pd.DataFrame, columns: list[str] | None = None) -> OperationOutcome:
-    out = df[~df.isna().all(axis=1)]
+    empty = df.isna().all(axis=1)
+    if len(df) and bool(empty.all()):
+        return OperationOutcome(
+            data=df, warnings=[EVERYTHING_EMPTY.format(what="row", plural="rows")]
+        )
+    out = df[~empty]
     return rows_removed_outcome(df, out)
 
 
 def _verify_no_empty_cols(df: pd.DataFrame, _c: list[str], _p: dict[str, Any]) -> list[str]:
     cols = [str(c) for c in df.columns[df.isna().all(axis=0)]]
+    if cols and len(cols) == df.shape[1]:
+        return []  # every column is empty: kept on purpose, see drop_empty_columns
     return [f"Empty column(s) remain: {', '.join(cols)}"] if cols else []
 
 
@@ -118,6 +133,10 @@ def drop_empty_columns(df: pd.DataFrame, columns: list[str] | None = None) -> Op
     empty = [str(c) for c in df.columns[df.isna().all(axis=0)]]
     if columns:
         empty = [c for c in check_columns(df, columns) if c in empty]
+    if empty and len(empty) == df.shape[1]:
+        return OperationOutcome(
+            data=df, warnings=[EVERYTHING_EMPTY.format(what="column", plural="columns")]
+        )
     return _drop(df, empty)
 
 

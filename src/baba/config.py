@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass, field
 from numbers import Integral, Real
 from typing import Any
 
+from baba._numbers import significant
 from baba.exceptions import ConfigurationError
 
 #: Field -> (lowest allowed value, highest allowed value, whether the lowest is allowed).
@@ -103,7 +104,10 @@ class BABAConfig:
             if not _is_real(value):
                 problems.append(f"{name} must be a number, got {type(value).__name__}")
             elif not (low < value <= high or (low_ok and value == low)):
-                problems.append(f"{name} must be greater than {low:g} and at most {high:g}")
+                problems.append(
+                    f"{name} must be greater than {significant(low, 6)} "
+                    f"and at most {significant(high, 6)}"
+                )
         for name in _POSITIVE_FLOATS:
             value = getattr(self, name)
             if not _is_real(value) or value <= 0:

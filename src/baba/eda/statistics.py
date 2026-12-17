@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from pandas.api import types as ptypes
 
 from baba.config import DEFAULT_CONFIG, BABAConfig
 
@@ -157,7 +158,42 @@ def numeric_statistics(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -
         )
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         _fill_numeric(result, values, n, config)
+    _exact_integers(result, series)
     return result
+
+
+def _exact_integers(result: NumericStats, series: pd.Series) -> None:
+    """Replace float statistics of an integer column with exact integers where possible.
+
+    Floats hold integers exactly only up to 2**53, so large IDs (snowflake keys, for
+    example) would be rounded. Minimum, maximum, range, mode and the median of an odd
+    count are values of the column (or differences of them) and are computed exactly.
+    """
+    if not ptypes.is_integer_dtype(series.dtype) or ptypes.is_bool_dtype(series.dtype):
+        return
+    ints = series.dropna()
+    if ints.empty:
+        return
+    values = [int(v) for v in ints.to_numpy()]
+    low, high = min(values), max(values)
+    if max(abs(low), abs(high)) < 2**53:
+        return  # floats are already exact
+    result.min, result.max, result.range = low, high, high - low
+    result.mean = sum(values) / len(values)  # int / int is correctly rounded
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        result.median = result.q2 = ordered[middle]
+    elif (ordered[middle - 1] + ordered[middle]) % 2 == 0:
+        result.median = result.q2 = (ordered[middle - 1] + ordered[middle]) // 2
+    # Distinct large integers can share one float, so count them again exactly.
+    counts = pd.Series(values).value_counts()
+    top = int(counts.max())
+    if top > 1:
+        result.mode = min(int(v) for v in counts.index[counts == top])
+        result.mode_frequency = top
+    elif len(values) > 1:
+        result.mode = result.mode_frequency = None
 
 
 def _fill_numeric(result: NumericStats, values: np.ndarray, n: int, config: BABAConfig) -> None:

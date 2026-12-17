@@ -239,13 +239,36 @@ class BABA:
         Safe operations are pre-approved; all others must be approved
         explicitly (``plan.approve(op_id)``) before :meth:`clean` runs them.
         """
-        return recommend_cleaning(
+        plan = recommend_cleaning(
             self.check_quality(),
             self.missing_values(),
             self.profile(),
             self.outliers("iqr"),
             self.config,
         )
+        return self._keep_formula_columns(plan)
+
+    def _keep_formula_columns(self, plan: CleaningPlan) -> CleaningPlan:
+        """Never let the safe clean delete an Excel column that only looks empty
+        because its formulas have no stored results."""
+        formula = set(self._state.source.uncached_formula_columns)
+        if not formula:
+            return plan
+        kept = []
+        for op in plan.operations:
+            if op.operation == "drop_empty_columns" and formula & set(op.columns):
+                op.columns = [c for c in op.columns if c not in formula]
+                if not op.columns:
+                    continue  # an empty column list would mean "every empty column"
+            kept.append(op)
+        plan.operations = kept
+        for name in sorted(formula & set(self._state.working.columns)):
+            plan.notes.append(
+                f"{name}: its formula cells have no stored results, so it was loaded as "
+                "missing and is not removed automatically. Save the workbook in Excel and "
+                "load it again."
+            )
+        return plan
 
     def clean(
         self, plan: CleaningPlan | None = None, *, stop_on_error: bool = False
@@ -389,6 +412,7 @@ class BABA:
             protected=self._protected(),
             overwrite=overwrite,
             protect_formulas=protect_formulas,
+            column_formats=self._state.source.column_formats,
         )
 
     def export_cleaning_log(

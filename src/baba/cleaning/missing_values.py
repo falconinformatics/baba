@@ -142,6 +142,11 @@ def fill_value(df: pd.DataFrame, columns: list[str], value: Any) -> OperationOut
         if ptypes.is_bool_dtype(series.dtype):
             require(isinstance(value, bool), f"Column {col!r} is boolean; value must be a bool.")
         elif ptypes.is_numeric_dtype(series.dtype):
+            # bool is a subclass of int in Python: True would silently become 1.
+            require(
+                not isinstance(value, (bool, np.bool_)),
+                f"Column {col!r} is numeric; fill value must be a number, not True/False.",
+            )
             try:
                 fill = float(value) if not isinstance(value, (int, np.integer)) else int(value)
             except (TypeError, ValueError):

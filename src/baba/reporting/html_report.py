@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import html
-import math
 from collections.abc import Iterable, Sequence
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
+
 from baba._brand import LOGO_SVG, SUBLINE, TAGLINE, asset_text
+from baba._numbers import format_statistic
 from baba._version import __version__
 from baba.eda import visualization as viz
 from baba.eda.correlation import CAUSATION_NOTE
@@ -118,10 +120,9 @@ SECTIONS = [
 def esc(value: Any) -> str:
     if value is None:
         return ""
-    if isinstance(value, float):
-        if math.isnan(value):
-            return ""
-        return html.escape(f"{value:.6g}")
+    if isinstance(value, (float, np.floating)):
+        # the same plain-decimal policy as the GUI statistics: never 1.2e+06
+        return html.escape(format_statistic(value))
     return html.escape(str(value))
 
 

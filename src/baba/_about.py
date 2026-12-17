@@ -35,10 +35,10 @@ PRODUCT_LOGO_SVG = LOGO_SVG
 PRODUCT_ICON_SVG = ICON_SVG
 
 #: Release dates shown on the About page, as set by the product owner
-#: (11 December 2026 for the initial release, 15 December 2026 for 0.6.9).
+#: (11 December 2026 for the initial release, 17 December 2026 for 0.8.91).
 #: Update ``LATEST_UPDATE`` with each new release.
 INITIAL_RELEASE = "11 December 2026"
-LATEST_UPDATE = "15 December 2026"
+LATEST_UPDATE = "17 December 2026"
 
 COMPANY_NAME = "Falcon Informatics"
 COMPANY_WEBSITE = "https://falconinformatics.com/"

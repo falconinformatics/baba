@@ -56,7 +56,10 @@ def test_minimum_constraints_file_matches_declared_minimums() -> None:
 def test_description_and_license_metadata() -> None:
     # The short PyPI summary is exactly the tagline (0.8.9); the descriptive line follows it
     # at the top of the README, which is the PyPI project description.
-    assert PROJECT["description"] == "Make Data Trustworthy. Make Data Reliable."
+    assert PROJECT["description"] == (
+        "Make Data Trustworthy. Make Data Reliable. Exploratory Data Analysis, Data Quality "
+        "Assessment, Controlled Data Cleaning, Validation & Reporting"
+    )
     assert PROJECT["license"] == "GPL-3.0-only"
     assert PROJECT["readme"] == "README.md"
     assert {a["name"] for a in PROJECT["authors"]} == {
@@ -122,7 +125,7 @@ def test_security_policy_exists_and_makes_no_certification_claims() -> None:
 
 
 def test_version_is_consistent_everywhere() -> None:
-    assert __version__ == "0.8.9"
+    assert __version__ == "0.8.91"
     assert re.search(rf"^## {re.escape(__version__)}\b", CHANGELOG, re.MULTILINE)
     first = re.search(r"^## (\S+)", CHANGELOG, re.MULTILINE)
     assert first and first.group(1) == __version__  # newest entry on top

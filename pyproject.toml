@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "baba"
-description = "Make Data Trustworthy. Make Data Reliable."
+description = "Make Data Trustworthy. Make Data Reliable. Exploratory Data Analysis, Data Quality Assessment, Controlled Data Cleaning, Validation & Reporting"
 dynamic = ["version"]
 readme = "README.md"
 requires-python = ">=3.10"

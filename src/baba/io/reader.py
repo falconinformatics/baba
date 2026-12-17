@@ -22,7 +22,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal, NoReturn
 
+import numpy as np
 import pandas as pd
+import pandas.api.types as ptypes
 
 from baba.exceptions import (
     BABAError,
@@ -70,6 +72,14 @@ class SourceInfo:
     skipped_lines: int = 0
     loaded_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     warnings: list[str] = field(default_factory=list)
+    #: How values were written in the source, per column, so an export can write them
+    #: the same way: ``{"kind": "integer"}`` (whole numbers stored as floats because of
+    #: gaps), ``{"kind": "decimal", "places": 2}`` (fixed decimals such as ``1.10``) or
+    #: ``{"kind": "boolean", "true": "TRUE", "false": "FALSE"}``. Only representation is
+    #: recorded; values are never changed by it.
+    column_formats: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Excel columns with formula cells that have no stored result (loaded as missing).
+    uncached_formula_columns: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -85,6 +95,8 @@ class SourceInfo:
             "skipped_lines": self.skipped_lines,
             "loaded_at": self.loaded_at,
             "warnings": list(self.warnings),
+            "column_formats": {k: dict(v) for k, v in self.column_formats.items()},
+            "uncached_formula_columns": list(self.uncached_formula_columns),
         }
 
 
@@ -381,6 +393,10 @@ def read_csv(
         "nrows": nrows,
         "skiprows": directive_skip or None,
         "index_col": False,
+        # Read every field as text; _infer_csv_types converts columns to numbers or
+        # booleans only where that keeps the values (leading zeros, "+" signs and
+        # very large integers stay text). pandas' own inference silently drops them.
+        "dtype": str,
         "low_memory": False,
         "on_bad_lines": "warn" if on_bad_lines == "skip" else "error",
     }
@@ -459,7 +475,120 @@ def read_csv(
     df.columns = pd.Index(names)
     info.warnings.extend(name_warnings)
     _ensure_not_empty(df, file_path.name)
+    df = _infer_csv_types(df, info)
     return df, info
+
+
+# ---------------------------------------------------------------------------
+# CSV type inference that keeps the values as written
+# ---------------------------------------------------------------------------
+
+_TRUE_TOKENS = frozenset({"True", "TRUE", "true"})
+_FALSE_TOKENS = frozenset({"False", "FALSE", "false"})
+#: Integers beyond this magnitude cannot be held exactly in a float64.
+MAX_EXACT_FLOAT_INT = 2**53
+_PLAIN_NUMBER = r"-?\d+(?:\.\d+)?"
+
+
+def _infer_csv_types(df: pd.DataFrame, info: SourceInfo) -> pd.DataFrame:
+    """Convert text columns to numbers/booleans where no information is lost.
+
+    A column becomes numeric only when every value parses as a number. It stays
+    text when a number would silently change what was written: leading zeros
+    (``00123``), a leading ``+`` (``+441234``) or integers too large for a float
+    when the column has gaps. Trailing decimal zeros (``1.10``) and boolean spellings
+    (``TRUE``) are recorded in ``info.column_formats`` so exports write them back.
+    """
+    kept: list[str] = []
+    unrecoverable: list[str] = []
+    out: dict[str, pd.Series] = {}
+    for position, name in enumerate(df.columns):
+        series = df.iloc[:, position]
+        converted, note = _infer_column(series, str(name), info)
+        out[str(name)] = converted
+        if note == "kept":
+            kept.append(str(name))
+        elif note == "zeros":
+            unrecoverable.append(str(name))
+    result = pd.DataFrame(out, index=df.index)
+    result.columns = df.columns
+    if kept:
+        info.warnings.append(
+            "Kept as text so no characters are lost (leading zeros, a leading '+', or "
+            f"integers too large to store exactly as numbers): {', '.join(kept[:10])}"
+            + (", ..." if len(kept) > 10 else "")
+            + ". Convert them on the Cleaning page if they are really numbers."
+        )
+    if unrecoverable:
+        info.warnings.append(
+            "Some numbers were written with trailing decimal zeros (for example 1.10) in "
+            f"columns where the number of decimals varies: {', '.join(unrecoverable[:10])}"
+            + (", ..." if len(unrecoverable) > 10 else "")
+            + ". The values are unchanged, but exports write them without those zeros."
+        )
+    return result
+
+
+def _infer_column(series: pd.Series, name: str, info: SourceInfo) -> tuple[pd.Series, str]:
+    texts = series.dropna()
+    if texts.empty:
+        return pd.Series(np.nan, index=series.index, dtype=float), ""
+    stripped = texts.str.strip()
+    distinct = stripped.unique()
+    if len(distinct) <= 6 and set(distinct) <= _TRUE_TOKENS | _FALSE_TOKENS:
+        return _as_boolean(series, stripped, name, info), ""
+    numbers = pd.to_numeric(stripped, errors="coerce")
+    if numbers.isna().any():
+        return series, ""  # not every value is a number: a text column
+    if (stripped.str.match(r"[+-]?0\d") | stripped.str.startswith("+")).any():
+        return series, "kept"
+    integer_text = not stripped.str.contains(r"[.eEiInN]", regex=True).any()
+    has_gaps = len(texts) < len(series)
+    if integer_text:
+        too_large = bool((numbers.abs() >= MAX_EXACT_FLOAT_INT).any())
+        if too_large and (has_gaps or not ptypes.is_integer_dtype(numbers.dtype)):
+            return series, "kept"  # a float64 would round these integers
+        if has_gaps:
+            info.column_formats[name] = {"kind": "integer"}
+        return _place(numbers, series.index), ""
+    note = ""
+    plain = stripped.str.fullmatch(_PLAIN_NUMBER)
+    if plain.all():
+        places = stripped.str.extract(r"\.(\d+)$", expand=False).str.len().fillna(0)
+        trailing_zero = stripped.str.contains(r"\.\d*0$", regex=True)
+        if trailing_zero.any():
+            if places.nunique() == 1:
+                info.column_formats[name] = {"kind": "decimal", "places": int(places.iloc[0])}
+            else:
+                note = "zeros"
+    return _place(numbers.astype(float), series.index), note
+
+
+def _place(values: pd.Series, index: pd.Index) -> pd.Series:
+    """``values`` (non-missing rows only) spread over ``index`` with gaps as NaN."""
+    if len(values) == len(index):
+        return values.set_axis(index)
+    return values.astype(float).reindex(index)
+
+
+def _as_boolean(series: pd.Series, stripped: pd.Series, name: str, info: SourceInfo) -> pd.Series:
+    flags = stripped.isin(_TRUE_TOKENS)
+    if len(stripped) == len(series):
+        result = flags.set_axis(series.index).astype(bool)
+    else:
+        result = pd.Series(np.nan, index=series.index, dtype=object)
+        result.loc[flags.index] = flags.astype(object)
+    true_words = set(stripped[flags].unique())
+    false_words = set(stripped[~flags].unique())
+    if len(true_words) <= 1 and len(false_words) <= 1:
+        spelling = {
+            "kind": "boolean",
+            "true": next(iter(true_words), None),
+            "false": next(iter(false_words), None),
+        }
+        if spelling["true"] not in (None, "True") or spelling["false"] not in (None, "False"):
+            info.column_formats[name] = spelling
+    return result
 
 
 def _short_parser_message(exc: Exception) -> str:
@@ -636,7 +765,72 @@ def read_excel(
     df.columns = pd.Index(names)
     info.warnings.extend(name_warnings)
     _ensure_not_empty(df, f"{file_path.name} [{sheet_name}]")
+    _record_integer_columns(df, info)
+    if df.isna().any().any():
+        _check_uncached_formulas(file_path, sheet_name, df, info)
     return df, info
+
+
+def _record_integer_columns(df: pd.DataFrame, info: SourceInfo) -> None:
+    """Note float columns that only hold whole numbers (an Excel integer column with
+    gaps), so exports write ``1000`` and not ``1000.0``."""
+    for name in df.columns:
+        series = df[name]
+        if not ptypes.is_float_dtype(series.dtype):
+            continue
+        values = series.dropna()
+        if len(values) < len(series) and len(values):
+            whole = bool(np.isfinite(values).all()) and bool((values == np.floor(values)).all())
+            if whole and bool((values.abs() < MAX_EXACT_FLOAT_INT).all()):
+                info.column_formats[str(name)] = {"kind": "integer"}
+
+
+def _check_uncached_formulas(
+    file_path: Path, sheet_name: str, df: pd.DataFrame, info: SourceInfo
+) -> None:
+    """Warn about formula cells that were saved without a calculated result.
+
+    Workbooks written by scripts (not by Excel) often store only the formula. Reading
+    the stored results then gives empty cells, which look like genuinely missing data.
+    """
+    from openpyxl import load_workbook  # noqa: PLC0415
+
+    try:
+        workbook = load_workbook(file_path, read_only=True, data_only=False)
+    except Exception:  # the data itself was readable; the check is best effort
+        return
+    # Data row i of the frame is worksheet row i + 2 (row 1 holds the header).
+    uncached: dict[int, int] = {}
+    rows, columns = df.shape
+    missing = df.isna().to_numpy()
+    try:
+        worksheet = workbook[sheet_name]
+        for offset, row in enumerate(
+            worksheet.iter_rows(min_row=2, max_row=rows + 1, values_only=True)
+        ):
+            for position, value in enumerate(row[:columns]):
+                is_formula = (isinstance(value, str) and value.startswith("=")) or (
+                    type(value).__name__ in ("ArrayFormula", "DataTableFormula")
+                )
+                if is_formula and missing[offset, position]:
+                    uncached[position] = uncached.get(position, 0) + 1
+    except Exception:  # the data itself was readable; the check is best effort
+        return
+    finally:
+        workbook.close()
+    affected: list[str] = []
+    for position, count in sorted(uncached.items()):
+        name = str(df.columns[position])
+        affected.append(f"{name} ({count} cell(s))")
+        info.uncached_formula_columns.append(name)
+    if affected:
+        info.warnings.append(
+            "Formula cells without a stored result were loaded as missing values: "
+            + ", ".join(affected[:10])
+            + ". The workbook was probably saved by a program that does not calculate "
+            "formulas. Open it in Excel (or LibreOffice), save it, and load it again. "
+            "These columns are not removed by the safe clean."
+        )
 
 
 # ---------------------------------------------------------------------------

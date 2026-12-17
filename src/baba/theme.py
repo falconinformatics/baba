@@ -119,7 +119,7 @@ TOKENS: dict[str, str] = {
     "warning_soft": mix(ORANGE, WHITE, 0.88),
     "success": SUCCESS,
     "success_soft": SUCCESS_SOFT,
-    # Action buttons (Open a file, Run validation, Plot, Run ... operations, Export
+    # Action buttons (Run validation, Plot, Run ... operations, Export
     # everything): drawn like the green "passed" message, with slightly deeper text
     "action_bg": SUCCESS_SOFT,
     "action_text": mix(SUCCESS, NAVY, 0.3),

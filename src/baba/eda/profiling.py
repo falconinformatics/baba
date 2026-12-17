@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from baba._numbers import plain_float
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.inference import (
     BOOLEAN,
@@ -36,7 +37,8 @@ _MAX_REPR_LEN = 50
 
 
 def _short(value: Any) -> str:
-    text = str(value)
+    # floats as plain decimals (0.0000001, not 1e-07), exactly as stored
+    text = plain_float(value) if isinstance(value, (float, np.floating)) else str(value)
     return text if len(text) <= _MAX_REPR_LEN else text[: _MAX_REPR_LEN - 1] + "…"
 
 

@@ -45,7 +45,7 @@ QLabel#sidebarFooter { color: ${sidebar_text_muted}; font-size: 8pt; background:
 
 QListWidget#nav {
     background: transparent; border: none; outline: none;
-    color: ${sidebar_text}; font-size: 12pt;
+    color: ${sidebar_text}; font-size: 13pt;
 }
 /* Row heights are set by the window so the list fills the sidebar; the margin leaves
    a small gap between the rounded highlights. */
@@ -60,38 +60,39 @@ QListWidget#nav::item:disabled { color: ${sidebar_text_muted}; }
 QWidget#pageHeader { background: transparent; border-bottom: 1px solid ${border}; }
 QLabel#pageTitle { font-size: 17pt; font-weight: 600; color: ${text}; background: transparent; }
 QLabel#pageSubtitle { color: ${text_secondary}; font-size: 10pt; background: transparent; }
+/* Small grey note at the top right of a page header (Import: local processing). */
+QLabel#pageNote {
+    color: ${text_secondary}; font-size: 9pt; background: transparent; padding-top: 4px;
+}
 QLabel#sectionLabel { font-size: 11pt; font-weight: 600; color: ${text}; padding-top: 4px; }
 QLabel#sectionLabel[tone="warning"] { color: ${warning_text}; }
 QLabel#hint { color: ${text_secondary}; }
 /* Import page: supported file types (small). */
 QLabel#fileTypes { color: ${text_secondary}; font-size: 8.5pt; }
 
-/* Status messages: neutral, success, warning, error. */
+/* Status messages: neutral, success, warning, error. Colour and text only: no darker
+   accent edge on any side. */
 QLabel#statusText {
     color: ${text}; background: ${info_soft};
-    border: 1px solid ${selected}; border-left: 3px solid ${primary};
-    border-radius: 4px; padding: 7px 10px;
+    border: 1px solid ${selected}; border-radius: 4px; padding: 7px 10px;
 }
 QLabel#statusText[tone="success"] {
     color: ${success}; background: ${success_soft}; border-color: ${success_soft};
-    border-left: 3px solid ${success};
 }
 QLabel#statusText[tone="warning"] {
     color: ${warning_text}; background: ${warning_soft}; border-color: ${warning_soft};
-    border-left: 3px solid ${warning};
 }
 QLabel#statusText[tone="error"] {
     color: ${error}; background: ${error_soft}; border-color: ${error_soft};
-    border-left: 3px solid ${error};
 }
 
 /* ---------- Summary cards ---------- */
 /* Compact white tiles: the name on the left, the value on the right. */
 QFrame#card {
     background: ${bg_surface}; border: 1px solid ${border}; border-radius: 8px;
-    border-top: 3px solid ${primary};
 }
-QFrame#card[tone="warning"] { border-top: 3px solid ${warning}; }
+/* a card that needs attention: a soft orange tint instead of a coloured edge */
+QFrame#card[tone="warning"] { background: ${warning_soft}; border-color: ${warning_soft}; }
 QLabel#cardValue { font-size: 17pt; font-weight: 700; color: ${text}; background: transparent; }
 /* narrow window: the name sits above a slightly smaller value */
 QLabel#cardValue[tone="stacked"] { font-size: 13pt; }
@@ -102,7 +103,6 @@ QLabel#cardTitle {
 
 QWidget#chartCard { background: ${bg_surface}; border: 1px solid ${border}; border-radius: 8px; }
 QWidget#panel { background: ${bg_surface}; border: 1px solid ${border}; border-radius: 8px; }
-QWidget#panel[tone="warning"] { border-left: 3px solid ${warning}; }
 
 /* ---------- Buttons ---------- */
 QPushButton {
@@ -113,16 +113,16 @@ QPushButton:hover { background: ${hover}; border-color: ${primary}; }
 QPushButton:pressed { background: ${selected_soft}; }
 QPushButton:focus { border: 1px solid ${focus}; }
 QPushButton:disabled { color: ${text_disabled}; background: ${bg_subtle}; border-color: ${border}; }
-/* Action buttons (Open a file, Run validation, Plot, Run ... operations, Export
+/* Action buttons (Run validation, Plot, Run ... operations, Export
    everything): pale green with green text and a darker green left edge, like the green
    "Validation passed" message. */
 QPushButton#primary {
     color: ${action_text}; background: ${action_bg}; font-weight: 600;
-    border: 1px solid ${action_border}; border-left: 3px solid ${action_edge};
+    border: 1px solid ${action_border};
 }
 QPushButton#primary:hover { background: ${action_hover}; border-color: ${action_edge}; }
 QPushButton#primary:pressed { background: ${action_pressed}; }
-QPushButton#primary:focus { border: 1px solid ${focus}; border-left: 3px solid ${action_edge}; }
+QPushButton#primary:focus { border: 1px solid ${focus}; }
 QPushButton#primary:disabled {
     color: ${text_disabled}; background: ${bg_subtle}; border: 1px solid ${border};
 }
@@ -149,6 +149,15 @@ QComboBox[variant="sky"] {
     background: ${picker_bg}; border: 1px solid ${picker_border}; color: ${text};
     font-weight: 600;
 }
+/* Import (encoding, delimiter) and Explorer (column filter): the same subtle sky blue,
+   in the regular weight, with a clear hover and focus state. */
+QComboBox[variant="skySubtle"] {
+    background: ${selected_soft}; border: 1px solid ${selected}; color: ${text};
+}
+QComboBox[variant="skySubtle"]:hover { background: ${picker_bg}; border-color: ${primary}; }
+QComboBox[variant="skySubtle"]:focus, QComboBox[variant="skySubtle"]:on {
+    background: ${picker_bg}; border: 1px solid ${focus};
+}
 QComboBox { padding-right: 26px; }
 QComboBox::drop-down {
     subcontrol-origin: padding; subcontrol-position: center right; border: none; width: 24px;
@@ -173,6 +182,10 @@ QComboBox QAbstractItemView {
     background: ${bg_surface}; border: 1px solid ${border_strong}; outline: none;
     selection-background-color: ${selected_soft}; selection-color: ${text}; padding: 4px;
 }
+/* Every drop-down list: a subtle sky-blue highlight (never the saturated system blue). */
+QComboBox QAbstractItemView::item { min-height: 22px; padding: 2px 6px; color: ${text}; }
+QComboBox QAbstractItemView::item:hover { background: ${hover}; color: ${text}; }
+QComboBox QAbstractItemView::item:selected { background: ${selected_soft}; color: ${text}; }
 QCheckBox { spacing: 8px; background: transparent; }
 QCheckBox::indicator, QTableView::indicator, QListView::indicator {
     width: 15px; height: 15px; border-radius: 3px; border: 1px solid ${border_strong};
@@ -183,6 +196,10 @@ QCheckBox::indicator:hover, QTableView::indicator:hover, QListView::indicator:ho
 }
 QCheckBox::indicator:checked, QTableView::indicator:checked, QListView::indicator:checked {
     background: ${primary}; border-color: ${primary}; image: url(${icon_check});
+}
+/* "Select all" when only some items are ticked: a dash in the same blue box. */
+QCheckBox::indicator:indeterminate {
+    background: ${primary}; border-color: ${primary}; image: url(${icon_dash});
 }
 
 /* ---------- Tables, lists, text ---------- */

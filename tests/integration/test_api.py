@@ -22,7 +22,7 @@ def test_core_import_does_not_load_qt_or_matplotlib() -> None:
     )
     subprocess.run([sys.executable, "-c", code], check=True)
     assert hasattr(baba_pkg, "__version__")
-    assert baba_pkg.__version__ == "0.8.9"
+    assert baba_pkg.__version__ == "0.8.91"
 
 
 def test_constructor_validation(messy_df: pd.DataFrame, messy_csv: Path) -> None:

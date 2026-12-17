@@ -20,6 +20,8 @@ class Page(QWidget):
     subtitle = ""
     #: Show ``subtitle`` under the page title. It is always the sidebar tooltip.
     show_subtitle = True
+    #: Optional short note in small grey text at the top right of the page header.
+    header_note = ""
     requires_data = True
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
@@ -39,14 +41,22 @@ class Page(QWidget):
         heading.setObjectName("pageTitle")
         heading.setAccessibleName(self.title)
         icon = self.heading_icon()
-        if icon is None:
+        if icon is None and not self.header_note:
             header_layout.addWidget(heading)
         else:
             row = QHBoxLayout()
             row.setSpacing(10)
-            row.addWidget(icon, 0, Qt.AlignmentFlag.AlignVCenter)
+            if icon is not None:
+                row.addWidget(icon, 0, Qt.AlignmentFlag.AlignVCenter)
             row.addWidget(heading, 0, Qt.AlignmentFlag.AlignVCenter)
             row.addStretch(1)
+            if self.header_note:
+                self.note_label = QLabel(self.header_note)
+                self.note_label.setObjectName("pageNote")
+                self.note_label.setAlignment(
+                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop
+                )
+                row.addWidget(self.note_label, 0, Qt.AlignmentFlag.AlignTop)
             header_layout.addLayout(row)
         if self.subtitle and self.show_subtitle:
             sub = QLabel(self.subtitle)

@@ -28,7 +28,7 @@ The sidebar lists the pages in the order of a typical session. Long tasks run in
 
 | Page | What you do there |
 |---|---|
-| **Import** | Open a file (or drag one onto the page), choose the CSV encoding and delimiter, or pick an Excel worksheet. The file details and any import notes are shown after loading. |
+| **Import** | Click **Browse file…** to choose a file, then **Process** to import it (or drag a file onto the page to import it at once), choose the CSV encoding and delimiter, or pick an Excel worksheet. The file details and any import notes are shown after loading. |
 | **Overview** | Summary tiles (rows, columns, completeness, duplicates, memory) and charts of type composition and missing values. |
 | **Explorer** | A paged, searchable table of the working data, with column visibility, types and shaded missing values. |
 | **Analyze** | Exploratory data analysis: statistics, column detail with charts, missing values, correlation heatmaps, scatter plots and outliers. |

@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from baba._unicode import ANY_INVISIBLE_RE
+from baba._unicode import ANY_INVISIBLE_RE, has_invisible
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.inference import (
     CATEGORICAL,
@@ -175,24 +175,54 @@ class CheckContext:
         return self._texts[name]
 
 
+def duplicates_after_safe_steps(df: pd.DataFrame) -> int:
+    """How many rows the safe clean's duplicate step removes.
+
+    The safe clean removes invisible characters, trims spaces, turns blank text into
+    missing values and removes empty rows *before* it removes duplicates, so rows that
+    differed only in those ways become duplicates (and empty rows are gone). The same
+    operations are run here on a copy, so the preview and the clean always agree.
+    """
+    from baba.cleaning.duplicates import drop_empty_rows  # noqa: PLC0415 (import cycle)
+    from baba.cleaning.text import (  # noqa: PLC0415
+        normalize_unicode_spaces,
+        trim_whitespace,
+        whitespace_to_missing,
+    )
+
+    current = df
+    for step in (normalize_unicode_spaces, trim_whitespace, whitespace_to_missing):
+        current = step(current).data
+    current = drop_empty_rows(current).data
+    return int(duplicate_mask(current).sum())
+
+
 def check_duplicate_rows(ctx: CheckContext) -> list[QualityIssue]:
     df, _, _, _ = ctx
     count = int(duplicate_mask(df).sum())
     if not count:
-        return []
+        return []  # duplicate removal is only proposed when rows repeat exactly
+    removed = duplicates_after_safe_steps(df)
     pct = 100.0 * count / len(df)
+    description = f"{count} row(s) ({pct:.1f}%) exactly repeat an earlier row."
+    if removed != count:
+        description += (
+            f" After the safe text clean-up (invisible characters, surrounding spaces, "
+            f"blank text) and the removal of empty rows, {removed} row(s) repeat an earlier "
+            f"row; the safe clean removes {removed}."
+        )
     return [
         QualityIssue(
             check="duplicate_rows",
             title="Exact duplicate rows",
-            description=f"{count} row(s) ({pct:.1f}%) exactly repeat an earlier row.",
+            description=description,
             columns=[],
-            affected_count=count,
-            severity=HIGH if pct >= 10 else MEDIUM,
+            affected_count=removed,
+            severity=HIGH if 100.0 * max(count, removed) / len(df) >= 10 else MEDIUM,
             recommendation="Remove exact duplicates, keeping the first occurrence. If repeated "
             "rows can be legitimate (e.g. repeated transactions), review first.",
-            operation="drop_duplicates",
-            safe_to_automate=True,
+            operation="drop_duplicates" if removed else None,
+            safe_to_automate=bool(removed),
         )
     ]
 
@@ -302,6 +332,10 @@ def check_invisible_characters(ctx: CheckContext) -> list[QualityIssue]:
     count = 0
     for name, texts in _text_columns(ctx):
         hits = texts.str.contains(_INVISIBLE_RE, regex=True)
+        if hits.any():
+            # Confirm each candidate: joiners and flag tags inside emoji are kept, so
+            # they are not findings (the check and the cleaning step must agree).
+            hits[hits] = texts[hits].map(has_invisible).astype(bool)
         if hits.any():
             cols.append(name)
             count += int(hits.sum())

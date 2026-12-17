@@ -5,7 +5,14 @@ from __future__ import annotations
 from importlib import resources
 from string import Template
 
-from PySide6.QtCore import QByteArray, QEvent, QObject, QRectF, QSize, Qt
+from PySide6.QtCore import (
+    QByteArray,
+    QEvent,
+    QObject,
+    QRectF,
+    QSize,
+    Qt,
+)
 from PySide6.QtGui import (
     QCloseEvent,
     QFont,
@@ -33,7 +40,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from baba._about import version
+from baba._about import COMPANY_NAME, version
 from baba._brand import (
     ICON_PNG,
     LOGO_SVG,
@@ -85,6 +92,7 @@ def stylesheet() -> str:
         "icon_chevron_down": resource_url("chevron-down.svg"),
         "icon_chevron_up": resource_url("chevron-up.svg"),
         "icon_check": resource_url("check.svg"),
+        "icon_dash": resource_url("dash.svg"),
     }
     return Template(resource_text("style.qss")).substitute({**qss_tokens(), **icons})
 
@@ -153,8 +161,11 @@ def apply_style(app: QApplication) -> None:
 
 
 def window_title() -> str:
-    """Just the product name: the tagline is in the sidebar's logo box, the version below it."""
-    return TITLE_NAME
+    """Product and company, joined by a single dash: "Baba - Falcon Informatics".
+
+    The tagline is in the sidebar's logo box and the version below it.
+    """
+    return f"{TITLE_NAME} - {COMPANY_NAME}"
 
 
 class MainWindow(QMainWindow):
@@ -274,7 +285,8 @@ class MainWindow(QMainWindow):
         self.busy_label = QLabel()
         self.statusBar().addPermanentWidget(self.busy_label)
         self.statusBar().addPermanentWidget(self.progress)
-        self.statusBar().showMessage("Load a dataset to begin.")
+        # No standing "load a dataset" hint: the Import page says what to do. The bar only
+        # shows short-lived messages (loaded, saved, cleaning finished) and task progress.
 
         self.state.tasks.busy_changed.connect(self._busy)
         self.state.error.connect(self._error)

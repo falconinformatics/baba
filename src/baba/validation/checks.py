@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from baba._numbers import significant
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.inference import MIXED, NUMERIC, ColumnTypeInfo, infer_types
 from baba.eda.outliers import detect_outliers
@@ -269,6 +270,7 @@ def _distribution_shift(before: pd.Series, after: pd.Series, col: str) -> list[s
     if std_b > 0 and abs(std_a - std_b) / std_b > 0.1:
         return [
             f"Imputation changed the standard deviation of {col!r} by "
-            f"{100 * (std_a - std_b) / std_b:+.1f}% (from {std_b:.4g} to {std_a:.4g})."
+            f"{100 * (std_a - std_b) / std_b:+.1f}% "
+            f"(from {significant(std_b)} to {significant(std_a)})."
         ]
     return []

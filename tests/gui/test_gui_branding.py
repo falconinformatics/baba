@@ -78,7 +78,7 @@ def test_stylesheet_renders_with_tokens_and_icons(qtbot) -> None:  # type: ignor
     qss = stylesheet()
     assert "${" not in qss
     assert theme.NAVY in qss and theme.BLUE in qss and theme.ORANGE in qss
-    for name in ("chevron-down.svg", "chevron-up.svg", "check.svg"):
+    for name in ("chevron-down.svg", "chevron-up.svg", "check.svg", "dash.svg"):
         assert Path(resource_url(name)).is_file()
     app = QApplication.instance()
     assert app is not None
@@ -99,7 +99,7 @@ def test_application_icon_and_logo_load(window: MainWindow) -> None:
     # logo box: "Make Data Trustworthy." over "Make Data Reliable."
     assert TAGLINE in labels and RELIABLE_LINE in labels
     assert SUBLINE not in labels
-    assert window.windowTitle() == "Baba"
+    assert window.windowTitle() == "Baba - Falcon Informatics"
 
 
 def test_logo_box_hugs_its_content_and_is_centred(window: MainWindow) -> None:
@@ -171,11 +171,19 @@ def test_import_page_texts_and_csv_options_row(window: MainWindow) -> None:
     home = window.page(HomePage)
     assert isinstance(home, HomePage)
     texts = [label.text() for label in home.findChildren(QLabel)]
-    assert home.subtitle == (
-        "Open a CSV or Excel file. All processing happens locally. "
-        "Your data never leaves this device."
-    )
+    assert home.subtitle == "Open a CSV or Excel file."
     assert home.subtitle in texts
+    # the privacy note sits at the top right of the header, in small grey text
+    assert home.header_note == (
+        "All processing happens locally. Your data never leaves this device."
+    )
+    assert home.note_label.text() == home.header_note
+    assert home.note_label.objectName() == "pageNote"
+    title = home.findChild(QLabel, "pageTitle")
+    assert (
+        home.note_label.mapTo(home, home.note_label.rect().topLeft()).x()
+        > title.mapTo(home, title.rect().topRight()).x()
+    )
     assert home.file_types.text() == "CSV, TSV, TXT, XLSX or XLSM"
     joined = " ".join(texts)
     for old in (
@@ -510,10 +518,9 @@ def test_figure_widget_hides_the_replaced_chart_at_once(qtbot) -> None:  # type:
 
 
 def test_action_buttons_look_like_the_passed_message(window: MainWindow) -> None:
-    from baba.gui.pages import CleaningPage, ExportPage, HomePage
+    from baba.gui.pages import CleaningPage, ExportPage
 
     buttons = {
-        "Open a file…": window.page(HomePage).browse_button,
         "Run validation": window.page(ValidationPage).run_button,
         "Plot": window.page(EDAPage).plot_button,
         "Run safe operations": window.page(CleaningPage).run_safe_button,
@@ -528,7 +535,7 @@ def test_action_buttons_look_like_the_passed_message(window: MainWindow) -> None
     tokens = theme.TOKENS
     assert f"background: {tokens['action_bg']}" in rule
     assert f"color: {tokens['action_text']}" in rule
-    assert f"border-left: 3px solid {tokens['action_edge']}" in rule
+    assert "border-left" not in rule  # no darker accent edge
     # the same pale green and green edge as the "Validation passed" message
     assert tokens["action_bg"] == tokens["success_soft"]
     assert tokens["action_edge"] == tokens["success"]

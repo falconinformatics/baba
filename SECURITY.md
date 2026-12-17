@@ -9,7 +9,8 @@ a problem, and check that it still occurs on the latest version.
 
 | Version | Supported |
 |---|---|
-| 0.8.9 (latest) | Yes |
+| 0.8.91 (latest) | Yes |
+| 0.8.9 | Yes |
 | 0.6.9, 0.6.2 and 0.6.1 | No: upgrade to the latest release |
 | Earlier internal development builds (never published) | No |
 

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QLabel,
+    QLineEdit,
     QPushButton,
     QTextEdit,
     QWidget,
@@ -65,23 +66,38 @@ class HomePage(Page):
     title = "Import dataset"
     nav_title = "Import"
     nav_icon = "nav-import.svg"
-    subtitle = (
-        "Open a CSV or Excel file. All processing happens locally. "
-        "Your data never leaves this device."
-    )
+    subtitle = "Open a CSV or Excel file."
+    header_note = "All processing happens locally. Your data never leaves this device."
     requires_data = False
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(state, parent)
         self.setAcceptDrops(True)  # dropping a file onto the page still opens it
-        self.browse_button = QPushButton("Open a file…")
-        self.browse_button.setObjectName("primary")
+        # Browse chooses the file; Process imports it with the encoding and delimiter set
+        # below (so a CSV can be re-imported after changing them). Both are normal buttons.
+        self.selected_path: str | None = None
+        self.browse_button = QPushButton("Browse file…")
         self.browse_button.setToolTip("Choose a CSV or Excel file (Ctrl+O)")
         self.browse_button.clicked.connect(self.browse)
+        # the chosen file's name, between Browse and Process (read-only)
+        self.file_name = QLineEdit()
+        self.file_name.setObjectName("fileName")
+        self.file_name.setReadOnly(True)
+        self.file_name.setPlaceholderText("No file chosen")
+        self.file_name.setMinimumWidth(260)
+        self.file_name.setAccessibleName("Chosen file")
+        self.process_button = QPushButton("Process")
+        self.process_button.setToolTip("Import the chosen file")
+        self.process_button.setEnabled(False)  # until a file is chosen
+        self.process_button.clicked.connect(self.process)
         self.file_types = QLabel("CSV, TSV, TXT, XLSX or XLSM")
         self.file_types.setObjectName("fileTypes")
         open_row = QHBoxLayout()
         open_row.addWidget(self.browse_button)
+        open_row.addSpacing(8)
+        open_row.addWidget(self.file_name)
+        open_row.addSpacing(8)
+        open_row.addWidget(self.process_button)
         open_row.addSpacing(12)
         open_row.addWidget(self.file_types, 1)
         self.layout_.addLayout(open_row)
@@ -97,6 +113,8 @@ class HomePage(Page):
         self.delimiter = QComboBox()
         self.delimiter.addItems(list(DELIMITERS))
         self.delimiter.setToolTip("Field separator of CSV/TXT files.")
+        for combo in (self.encoding, self.delimiter):
+            combo.setProperty("variant", "skySubtle")
         # CSV encoding and delimiter side by side on one row.
         row = QHBoxLayout()
         for text, combo in (("CSV encoding", self.encoding), ("CSV delimiter", self.delimiter)):
@@ -132,9 +150,22 @@ class HomePage(Page):
             event.acceptProposedAction()
 
     def browse(self) -> None:
+        """Choose a file; it is imported when Process is clicked."""
         path, _ = QFileDialog.getOpenFileName(self, "Open dataset", "", FILE_FILTER)
         if path:
-            self.open_path(path)
+            self.select_path(path)
+
+    def select_path(self, path: str) -> None:
+        self.selected_path = path
+        self.file_name.setText(Path(path).name)
+        self.file_name.setToolTip(path)
+        self.file_name.setCursorPosition(0)
+        self.process_button.setEnabled(True)
+
+    def process(self) -> None:
+        """Import the chosen file (again, with the current encoding and delimiter)."""
+        if self.selected_path:
+            self.open_path(self.selected_path)
 
     def choose_sheet(self, sheets: list[str]) -> str | None:
         sheet, ok = QInputDialog.getItem(
@@ -177,6 +208,7 @@ class HomePage(Page):
         options = self.read_options(path)
         if options is None:
             return
+        self.select_path(path)  # Process re-imports it, e.g. with another delimiter
         self.status.setText(f"Loading {Path(path).name}…")
         set_tone(self.status, None)
         self.state.run(

@@ -21,6 +21,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from baba._numbers import plain_json_numbers
+
 
 def to_jsonable(value: Any) -> Any:
     """Convert ``value`` (recursively) to something :func:`json.dumps` accepts."""
@@ -68,5 +70,8 @@ def to_jsonable_key(key: Any) -> str:
 
 
 def dumps(value: Any, **kwargs: Any) -> str:
-    """``json.dumps`` for Baba metadata containing NumPy or pandas values."""
-    return json.dumps(to_jsonable(value), **kwargs)
+    """``json.dumps`` for Baba metadata containing NumPy or pandas values.
+
+    Numbers are written as plain decimals (``0.00001``), never with an exponent.
+    """
+    return plain_json_numbers(json.dumps(to_jsonable(value), **kwargs))

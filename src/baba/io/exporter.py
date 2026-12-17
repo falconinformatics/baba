@@ -24,14 +24,16 @@ import re
 import stat
 import tempfile
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
+import pandas.api.types as ptypes
 
+from baba._numbers import plain_float
 from baba.exceptions import BABAError, ExportError
 
 EXCEL_MAX_ROWS = 1_048_576
@@ -382,6 +384,91 @@ def _excel_ready(df: pd.DataFrame, warnings: list[str]) -> pd.DataFrame:
     return out
 
 
+#: Python writes floats outside this range with an exponent (``1e-07``, ``1e+16``).
+_PLAIN_FLOAT_MIN = 1e-4
+_PLAIN_FLOAT_MAX = 1e16
+
+
+def _integral(values: pd.Series) -> bool:
+    finite = values[np.isfinite(values)]
+    return len(finite) == len(values) and bool((finite == np.floor(finite)).all())
+
+
+def _written_form(
+    series: pd.Series, spec: Mapping[str, Any] | None
+) -> tuple[pd.Series | None, int | None]:
+    """How a column should be written: a replacement series (or ``None`` to keep it)
+    and, for Excel, the number of decimal places to display.
+
+    Only the written form changes. A recorded format is applied only when it is exact
+    for every value (a cleaned column whose values no longer fit it is written as is).
+    """
+    kind = spec.get("kind") if spec else None
+    dtype = series.dtype
+    if kind == "boolean" and (ptypes.is_bool_dtype(dtype) or ptypes.is_object_dtype(dtype)):
+        words = {True: spec.get("true"), False: spec.get("false")}  # type: ignore[union-attr]
+        values = series.dropna()
+        if values.map(lambda v: isinstance(v, (bool, np.bool_))).all() and all(
+            words[bool(v)] for v in values.unique()
+        ):
+            return series.map(
+                lambda v: words[bool(v)] if isinstance(v, (bool, np.bool_)) else v
+            ), None
+        return None, None
+    if not ptypes.is_float_dtype(dtype):
+        return None, None
+    values = series.dropna()
+    if kind == "integer" and _integral(values) and (values.abs() < 2**53).all():
+        return series.astype("Int64"), None
+    if kind == "decimal":
+        places = int(spec.get("places", 0))  # type: ignore[union-attr]
+        finite = values[np.isfinite(values)]
+        texts = finite.map(lambda v: f"{v:.{places}f}")
+        if len(finite) == len(values) and (texts.astype(float) == finite).all():
+            out = series.astype(object)
+            out[texts.index] = texts
+            return out, places
+    return None, None
+
+
+def _plain_floats(series: pd.Series) -> pd.Series | None:
+    """``series`` with exponent-formatted floats written out in full, or ``None``."""
+    if not ptypes.is_float_dtype(series.dtype):
+        return None
+    magnitude = series.abs()
+    needs = series.notna() & np.isfinite(series) & (series != 0)
+    needs &= (magnitude < _PLAIN_FLOAT_MIN) | (magnitude >= _PLAIN_FLOAT_MAX)
+    if not needs.any():
+        return None
+    out = series.astype(object)
+    out[needs] = series[needs].map(lambda v: plain_float(v, keep_point=True))
+    return out
+
+
+def _apply_written_forms(
+    df: pd.DataFrame, formats: Mapping[str, Mapping[str, Any]] | None, *, text: bool
+) -> tuple[pd.DataFrame, dict[int, int]]:
+    """Apply recorded source formats (and, for CSV, plain float notation)."""
+    out = df
+    places: dict[int, int] = {}
+    for position in range(df.shape[1]):
+        series = df.iloc[:, position]
+        spec = (formats or {}).get(str(df.columns[position]))
+        replacement, decimals = _written_form(series, spec)
+        if replacement is not None and not text and decimals is not None:
+            places[position] = decimals  # Excel keeps the number and shows the decimals
+            replacement = None
+        if replacement is not None and not text and spec and spec.get("kind") == "boolean":
+            replacement = None  # Excel has real TRUE/FALSE cells
+        if replacement is None and text:
+            replacement = _plain_floats(series)
+        if replacement is not None:
+            if out is df:
+                out = df.copy()
+            out.isetitem(position, replacement)  # type: ignore[arg-type]
+    return out, places
+
+
 def export_dataframe(
     df: pd.DataFrame,
     path: str | os.PathLike[str],
@@ -392,12 +479,16 @@ def export_dataframe(
     index: bool = False,
     sheet_name: str = "cleaned_data",
     protect_formulas: bool = True,
+    column_formats: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> ExportResult:
     """Export ``df`` to CSV or XLSX (chosen by ``file_format`` or the extension).
 
     With ``protect_formulas=True`` (the default) text that a spreadsheet program
     could run as a formula is neutralised, see the module documentation. Numbers
-    and dates are written unchanged.
+    and dates keep their values. ``column_formats`` (see
+    :attr:`baba.io.reader.SourceInfo.column_formats`) writes columns the way the source
+    wrote them: whole numbers without ``.0``, fixed decimals such as ``1.10``, and the
+    source's spelling of booleans. Floats in CSV are never written with an exponent.
     """
     target = resolve_output_path(path, protected=protected, overwrite=overwrite)
     fmt = (file_format or target.suffix.lstrip(".")).lower()
@@ -411,6 +502,8 @@ def export_dataframe(
             frame, cells, labels = _protect_frame(frame, index)
             if cells or labels:
                 warnings.append(_protection_note(cells, labels))
+        # After protection: numbers written as text (e.g. "-0.0000001") are not formulas.
+        frame, _ = _apply_written_forms(frame, column_formats, text=True)
         _atomic_write(target, lambda p: frame.to_csv(p, index=index, encoding="utf-8"))
     elif fmt in ("xlsx", "excel"):
         fmt = "xlsx"
@@ -419,6 +512,7 @@ def export_dataframe(
         if re.search(r"[\[\]:*?/\\]", sheet_name):
             raise ExportError("sheet_name must not contain any of these characters: [ ] : * ? / \\")
         ready = _excel_ready(df, warnings)
+        ready, decimals = _apply_written_forms(ready, column_formats, text=False)
         positions = _risky_positions(ready, index) if protect_formulas else []
         if positions:
             cells = sum(1 for row, _ in positions if row)
@@ -429,6 +523,13 @@ def export_dataframe(
             with pd.ExcelWriter(p, engine="openpyxl") as writer:
                 ready.to_excel(writer, index=index, sheet_name=sheet)
                 worksheet = writer.sheets[sheet]
+                offset = 1 if index else 0
+                for column, places in decimals.items():
+                    number_format = "0." + "0" * places if places else "0"
+                    for (cell,) in worksheet.iter_rows(
+                        min_row=2, min_col=column + 1 + offset, max_col=column + 1 + offset
+                    ):
+                        cell.number_format = number_format
                 for row, column in positions:
                     # Store the value unchanged as a string (never a formula) and show it
                     # as text in Excel via the quote-prefix style.

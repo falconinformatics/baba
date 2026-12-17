@@ -8,6 +8,7 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -20,6 +21,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QTableView,
     QTableWidget,
@@ -77,6 +79,19 @@ def _cell(table: QTableWidget, row: int, col: int) -> QTableWidgetItem:
     if item is None:  # every cell is populated by _fill_tables
         raise CleaningError(f"Table cell ({row}, {col}) is empty.")
     return item
+
+
+#: Safe operations shown without scrolling (there are at most six kinds).
+SAFE_MAX_ROWS = 6
+#: Approval proposals that are always visible, however small the window.
+APPROVAL_MIN_ROWS = 3
+
+
+def _rows_height(table: QTableWidget, rows: int) -> int:
+    """Height that shows the header and ``rows`` rows (plus a horizontal scroll bar)."""
+    header = table.horizontalHeader().sizeHint().height()
+    scrollbar = table.horizontalScrollBar().sizeHint().height()
+    return header + rows * table.verticalHeader().defaultSectionSize() + scrollbar + 4
 
 
 def _make_table(headers: list[str]) -> QTableWidget:
@@ -200,6 +215,9 @@ class CleaningPage(Page):
         safe_layout.addWidget(self.safe_hint)
         self.safe_table = _make_table(SAFE_HEADERS)
         safe_layout.addWidget(self.safe_table)
+        # never taller than its content, so spare height goes to the approval panel
+        safe_box.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.safe_box = safe_box
         splitter.addWidget(safe_box)
 
         approval_box = QWidget()
@@ -218,7 +236,21 @@ class CleaningPage(Page):
             )
         )
         self.approval_table = _make_table(APPROVAL_HEADERS)
-        approval_layout.addWidget(self.approval_table)
+        self.approval_table.itemChanged.connect(self._approval_item_changed)
+        # The table takes the panel's spare height (not the notes) and always shows at
+        # least APPROVAL_MIN_ROWS proposals.
+        self.approval_table.setMinimumHeight(_rows_height(self.approval_table, APPROVAL_MIN_ROWS))
+        approval_layout.addWidget(self.approval_table, 1)
+        # Ticks or clears every Approve box at once. It only changes the ticks: nothing
+        # runs until "Run safe + approved operations" is clicked and confirmed.
+        self.approve_all = QCheckBox("Select all")
+        self.approve_all.setTristate(True)
+        self.approve_all.setToolTip(
+            "Tick or clear every Approve box. Nothing runs until you click "
+            "Run safe + approved operations."
+        )
+        self.approve_all.clicked.connect(self._approve_all_clicked)
+        approval_layout.addWidget(self.approve_all)
         self.notes = QLabel()
         self.notes.setWordWrap(True)
         approval_layout.addWidget(self.notes)
@@ -244,12 +276,15 @@ class CleaningPage(Page):
         self.results: QTableView = make_table_view()
         results_layout.addWidget(self.results)
         splitter.addWidget(results_box)
-        # The plan tables are what the user works with; results stay compact
-        # until there is something to show (the splitter remains draggable).
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 4)
+        # The approval proposals are what the user reviews, so they get most of the
+        # height. The safe table is only as tall as its rows (see _fit_safe_table) and
+        # the results stay compact until there is something to show. The splitter
+        # remains draggable.
+        splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 6)
         splitter.setStretchFactor(2, 2)
-        splitter.setSizes([230, 360, 250])
+        splitter.setSizes([150, 520, 200])
+        self.splitter = splitter
         self.layout_.addWidget(splitter, 1)
         self.plan = CleaningPlan()
 
@@ -263,6 +298,11 @@ class CleaningPage(Page):
         self.plan = plan
         self._fill_tables()
         self.notes.setText("Notes: " + " • ".join(plan.notes) if plan.notes else "")
+
+    def _fit_safe_table(self) -> None:
+        """Make the safe table only as tall as its rows (up to SAFE_MAX_ROWS)."""
+        rows = min(max(self.safe_table.rowCount(), 1), SAFE_MAX_ROWS)
+        self.safe_table.setMaximumHeight(_rows_height(self.safe_table, rows))
 
     def _fill_tables(self) -> None:
         safe = self.plan.safe_operations
@@ -303,10 +343,51 @@ class CleaningPage(Page):
             self.approval_table.setItem(row, 3, _item(_json.dumps(op.params), True))
             self.approval_table.setItem(row, 4, _item(op.rationale))
             self.approval_table.setItem(row, 5, _item(op.risks))
+        self._sync_approve_all()
+        self._fit_safe_table()
         for table in (self.safe_table, self.approval_table):
             table.resizeColumnsToContents()
             for col in range(table.columnCount()):
                 table.setColumnWidth(col, min(table.columnWidth(col), 380))
+
+    def _approval_states(self) -> list[Qt.CheckState]:
+        return [
+            item.checkState()
+            for row in range(self.approval_table.rowCount())
+            if (item := self.approval_table.item(row, 0)) is not None
+        ]
+
+    def _sync_approve_all(self) -> None:
+        """Mirror the Approve column in "Select all": all, some or none ticked."""
+        states = self._approval_states()
+        ticked = sum(state == Qt.CheckState.Checked for state in states)
+        if states and ticked == len(states):
+            state = Qt.CheckState.Checked
+        elif ticked:
+            state = Qt.CheckState.PartiallyChecked
+        else:
+            state = Qt.CheckState.Unchecked
+        self.approve_all.blockSignals(True)
+        self.approve_all.setCheckState(state)
+        self.approve_all.blockSignals(False)
+        self.approve_all.setEnabled(bool(states))
+
+    def _approval_item_changed(self, item: QTableWidgetItem) -> None:
+        if item.column() == 0:
+            self._sync_approve_all()
+
+    def _approve_all_clicked(self) -> None:
+        states = self._approval_states()
+        everything = bool(states) and all(state == Qt.CheckState.Checked for state in states)
+        target = Qt.CheckState.Unchecked if everything else Qt.CheckState.Checked
+        self.approval_table.blockSignals(True)
+        for row in range(self.approval_table.rowCount()):
+            item = self.approval_table.item(row, 0)
+            if item is not None:
+                item.setCheckState(target)
+        self.approval_table.blockSignals(False)
+        self.approval_table.viewport().update()
+        self._sync_approve_all()
 
     def _change_method(self, op_id: str, operation: str) -> None:
         old = self.plan[op_id]

@@ -331,7 +331,6 @@ def test_workbook_without_hidden_sheets_is_unchanged(messy_xlsx: Path) -> None:
 
 INVISIBLE_SAMPLES = {
     "zero width space": "a\u200bb",
-    "zero width joiner": "a\u200db",
     "left-to-right mark": "a\u200eb",
     "right-to-left override": "a\u202eb",
     "bidi isolate": "a\u2066b\u2069",
@@ -352,6 +351,15 @@ def test_invisible_characters_are_detected_and_removed(sample: str) -> None:
     assert any(i.check == "invisible_characters" for i in b.check_quality().issues)
     b.clean()
     assert b.data["t"].iloc[0] == "ab"
+
+
+def test_zero_width_joiners_are_kept_and_not_reported() -> None:
+    # BUG-002 (0.8.9 audit): ZWJ/ZWNJ are part of Persian, Arabic and Indic spelling and
+    # of emoji sequences, so the safe clean keeps them (this sample used to be removed).
+    b = BABA(data=pd.DataFrame({"t": ["a\u200db", "a\u200cb", "ab", "ok"]}))
+    assert not any(i.check == "invisible_characters" for i in b.check_quality().issues)
+    b.clean()
+    assert b.data["t"].tolist()[:2] == ["a\u200db", "a\u200cb"]
 
 
 def test_special_spaces_become_plain_spaces_and_text_is_preserved() -> None:

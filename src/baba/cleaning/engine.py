@@ -86,6 +86,15 @@ def run_operation(
     return spec.func(df, **kwargs)
 
 
+def _empties_dataset(before: pd.DataFrame, after: pd.DataFrame) -> str:
+    """``"row"``/``"column"`` when ``after`` lost every row/column ``before`` had."""
+    if len(before) and not len(after):
+        return "row"
+    if before.shape[1] and not after.shape[1]:
+        return "column"
+    return ""
+
+
 def execute_plan(
     df: pd.DataFrame,
     plan: CleaningPlan,
@@ -129,12 +138,24 @@ def execute_plan(
             columns_after=current.shape[1],
         )
         start = time.perf_counter()
+        outcome: OperationOutcome | None = None
         try:
             outcome = run_operation(current, op, config=config)
         except Exception as exc:  # any failure is recorded; the data is left unchanged
             record.status = FAILED
             record.error = safe_error_text(exc)
         else:
+            emptied = _empties_dataset(current, outcome.data)
+            if emptied:
+                # Never let a cleaning step wipe out the dataset: refuse it and keep the
+                # data exactly as it was before this step.
+                record.status = FAILED
+                record.error = (
+                    f"Refused: this step would remove every {emptied} of the dataset. "
+                    "The data was left unchanged. Review the step's settings."
+                )
+                outcome = None
+        if outcome is not None and record.status != FAILED:
             current = outcome.data
             record.rows_after = len(current)
             record.columns_after = current.shape[1]

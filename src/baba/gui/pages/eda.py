@@ -23,7 +23,14 @@ from baba.eda import EDAResult
 from baba.eda.inference import BOOLEAN, CATEGORICAL, MIXED, NUMERIC
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
-from baba.gui.widgets import FigureWidget, make_table_view, set_frame, set_tone, status_label
+from baba.gui.widgets import (
+    FigureWidget,
+    format_statistic,
+    make_table_view,
+    set_frame,
+    set_tone,
+    status_label,
+)
 from baba.theme import TOKENS
 
 
@@ -32,10 +39,9 @@ def _fmt(value: Any) -> str:
         return "–"
     if isinstance(value, bool):
         return "yes" if value else "no"
-    if isinstance(value, float):
-        return f"{value:,.4g}" if abs(value) < 1e6 else f"{value:.4e}"
-    if isinstance(value, int):
-        return f"{value:,}"
+    if isinstance(value, (int, float)):
+        # ordinary grouped decimals, never scientific notation (see format_statistic)
+        return format_statistic(value) or "–"
     return str(value)
 
 
@@ -310,7 +316,7 @@ class EDAPage(Page):
     def _show(self, result: Any) -> None:
         self.result = result
         assert self.result is not None
-        set_frame(self.stats_table, self.result.profile.to_frame())
+        set_frame(self.stats_table, self.result.profile.to_frame(), statistics=True)
         columns = list(self.result.profile.columns)
         self.column_combo.blockSignals(True)
         self.column_combo.clear()

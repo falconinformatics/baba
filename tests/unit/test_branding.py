@@ -106,7 +106,12 @@ def test_stylesheet_is_a_token_template() -> None:
     from string import Template
 
     placeholders = {m.group(1) for m in re.finditer(r"\$\{(\w+)\}", qss)}
-    known = set(theme.qss_tokens()) | {"icon_chevron_down", "icon_chevron_up", "icon_check"}
+    known = set(theme.qss_tokens()) | {
+        "icon_chevron_down",
+        "icon_chevron_up",
+        "icon_check",
+        "icon_dash",
+    }
     assert placeholders <= known, placeholders - known
     rendered = Template(qss).substitute(
         {**theme.qss_tokens(), **dict.fromkeys(known - set(theme.qss_tokens()), "x.svg")}

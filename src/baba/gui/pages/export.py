@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QGridLayout,
     QListWidget,
+    QMessageBox,
     QPushButton,
     QWidget,
 )
@@ -133,6 +134,21 @@ class ExportPage(Page):
             self._failed,
         )
 
+    def _confirm_replace(self, existing: list[Path]) -> bool:
+        """Ask once before replacing files; ``True`` only for an explicit Replace."""
+        names = "\n".join(f"  {p.name}" for p in existing)
+        box = QMessageBox(
+            QMessageBox.Icon.Warning,
+            "Replace existing files?",
+            f"The folder already contains:\n{names}\n\nReplace them with the new export?",
+            QMessageBox.StandardButton.Cancel,
+            self,
+        )
+        replace = box.addButton("Replace", QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return box.clickedButton() is replace
+
     def export_all(self) -> None:
         if self.state.engine is None:
             return
@@ -140,12 +156,22 @@ class ExportPage(Page):
         if not folder:
             return
         engine, charts, stem = self.engine, self.charts.isChecked(), self._stem()
+        base = Path(folder)
+        targets = [base / f"{stem}.csv", base / "eda_report.html", base / "cleaning_log.csv"]
+        existing = [p for p in targets if p.exists()]
+        if existing and not self._confirm_replace(existing):
+            self.status.setText("Export cancelled: no files were written.")
+            set_tone(self.status, None)
+            return
 
         def work() -> list[str]:
-            base = Path(folder)
-            data = engine.export(base / f"{stem}.csv")
-            report = engine.generate_report(base / "eda_report.html", include_charts=charts)
-            log = engine.export_cleaning_log(base / "cleaning_log.csv")
+            # Each write refuses to replace a file that appeared after the user's answer.
+            replace = set(existing)
+            data = engine.export(targets[0], overwrite=targets[0] in replace)
+            report = engine.generate_report(
+                targets[1], include_charts=charts, overwrite=targets[1] in replace
+            )
+            log = engine.export_cleaning_log(targets[2], overwrite=targets[2] in replace)
             return [data.path, report, log.path]
 
         def done(paths: Any) -> None:
