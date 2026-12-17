@@ -100,31 +100,24 @@ or with `python -m baba`. `baba data.csv` opens a file on start-up, and `baba --
 The sidebar follows a typical session: **Import** a file, get an **Overview**, browse it in the **Explorer**, **Analyze** distributions, correlations and outliers, review **Quality** findings, run **Cleaning** (safe operations pre-selected, everything else waiting for approval), check the **Validation** results and **Export** the data, the cleaning log or the HTML report.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-overview.png" alt="The Overview page with dataset metrics and charts" width="860"><br>
-  <sub>Overview: size, column types, completeness, duplicates and missing values at a glance.</sub>
+  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-overview.png" alt="The Overview page with dataset metrics and charts" width="860">
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-data-preview.png" alt="The Explorer page with the column list and a paged table" width="860"><br>
-  <sub>Explorer: browse, search and filter the data; values are shown exactly as stored.</sub>
+  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-data-preview.png" alt="The Explorer page with the column list and a paged table" width="860">
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-visualization.png" alt="The Analyze page showing column statistics and a histogram" width="860"><br>
-  <sub>Analyze: column statistics and a histogram.</sub>
+  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-visualization.png" alt="The Analyze page showing column statistics and a histogram" width="860">
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-cleaning.png" alt="The Cleaning page with safe operations and operations that need approval" width="860"><br>
-  <sub>Cleaning: safe operations are pre-selected; everything else waits for your approval.</sub>
+  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-cleaning.png" alt="The Cleaning page with safe operations and operations that need approval" width="860">
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-validation.png" alt="The Validation page comparing the data before and after cleaning" width="860"><br>
-  <sub>Validation: the cleaned data checked against the original.</sub>
+  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-validation.png" alt="The Validation page comparing the data before and after cleaning" width="860">
 </p>
-
-<p align="center"><sub>Screenshots: BABA 0.8.91 on Windows, synthetic customer data from the <code>examples</code> folder.</sub></p>
 
 The [desktop application guide](https://github.com/falconinformatics/baba/blob/main/docs/gui-guide.md) describes every page and option.
 
