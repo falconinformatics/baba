@@ -257,8 +257,13 @@ def test_about_description_is_justified(qtbot, window: MainWindow) -> None:  # t
 
 
 def test_about_cards_fill_more_of_the_page(qtbot, window: MainWindow) -> None:  # type: ignore[no-untyped-def]
-    from PySide6.QtWidgets import QFrame
+    from PySide6.QtWidgets import QApplication, QFrame
 
+    from baba.gui.window import apply_style
+
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    apply_style(app)  # the heights below are those of the styled application
     about = _show(qtbot, window, AboutPage)
     assert isinstance(about, AboutPage)
     qtbot.wait(100)

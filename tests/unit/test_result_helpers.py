@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -45,12 +46,16 @@ def test_plan_and_history_helpers(messy_df: pd.DataFrame) -> None:
     assert [r.operation for r in b.history.successful()] == ["trim_whitespace"]
 
 
-def test_report_carries_logo_and_tagline(messy_df: pd.DataFrame, tmp_path: Path) -> None:
-    html = Path(BABA(data=messy_df).generate_report(tmp_path / "r.html")).read_text("utf-8")
-    assert TAGLINE in html and SUBLINE in html
-    assert 'aria-label="Baba logo"' in html and "<svg " in html
-    # the original logo artwork colour, not a recoloured variant
-    assert 'fill="#0f013c"' in html
+def test_report_is_the_users_document_without_a_brand(
+    messy_df: pd.DataFrame, tmp_path: Path
+) -> None:
+    engine = BABA(data=messy_df)
+    html = Path(engine.generate_report(tmp_path / "r.html")).read_text("utf-8")
+    assert "<h1>Data analysis report</h1>" in html
+    for text in (html, engine.render_report(simple=True)):
+        words = re.sub(r"base64,[^\"]*", "", text)
+        assert "baba" not in words.casefold() and "<svg" not in words
+        assert TAGLINE not in words and SUBLINE not in words
     # self-contained: no remote images, fonts or stylesheets
     assert "http://" not in html and "https://" not in html
     assert "<link" not in html and "@import" not in html
@@ -62,3 +67,26 @@ def test_brand_assets_are_packaged() -> None:
         assert asset_text(name).lstrip().startswith("<svg")
     for name in (LOGO_PNG, ICON_PNG):
         assert asset_bytes(name)[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_report_layout_centres_charts_and_aligns_numbers(messy_df: pd.DataFrame) -> None:
+    engine = BABA(data=messy_df)
+    full = engine.render_report(include_charts=True)
+    assert re.search(r"\.charts\{[^}]*justify-content:center", full.replace(" ", ""))
+    assert 'class="num"' in full and "@media print" in full
+    simple = engine.render_report(include_charts=True, simple=True)
+    # Qt lays a picture out before it is decoded, so each one carries its size
+    pictures = re.findall(r"<img [^>]*?src=", simple)
+    assert pictures and all("width=" in p and "height=" in p for p in pictures)
+    # in the preview and the PDF a wide table is split; every part names its rows
+    for table in re.findall(r"<thead>.*?</thead>", simple, re.S):
+        assert table.count("<th") - 1 <= 8
+
+
+def test_report_shows_no_markup_as_text(messy_df: pd.DataFrame) -> None:
+    engine = BABA(data=messy_df)
+    engine.clean()
+    for simple in (False, True):
+        text = engine.render_report(include_charts=False, simple=simple)
+        assert "&lt;span" not in text
+        assert text.count('class="sev-') > len(engine.results().issues) / 2

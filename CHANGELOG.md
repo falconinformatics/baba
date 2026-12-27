@@ -2,6 +2,125 @@
 
 All notable changes to Baba are recorded here.
 
+## 0.9.1
+
+Release date: 27 December 2026.
+
+**Desktop application**
+
+- Twelve pages: Import, Overview, Explorer, Analyze, Quality Inspection (was Quality),
+  Cleaning, Quality Assurance & Validation (was Validation), Feature Engineering, Results,
+  Report, Export, About. Feature Engineering, Results and Report are new.
+- Import shows the first rows and offers a header option; loading a file over changed data asks
+  first. Explorer: filters, sorting, column profiles, copying. Analyze: group comparisons, trends,
+  3-D charts, Kendall correlation. Cleaning: preview, undo, saved plans.
+- Reports can be limited to chosen sections, previewed, and saved as HTML or PDF. Export writes a
+  complete project folder.
+- Charts are drawn in the background and show values under the mouse pointer.
+- In a small window a page scrolls instead of being squeezed.
+- Tables have more space around their text, headings aligned with their values, written-out names
+  for Baba's own columns (the columns of your data keep their exact names) and a short message when
+  they are empty.
+- Pages no longer carry explanatory lines: how something works is a tooltip on the control it
+  belongs to, and a message appears only when it says something about your data.
+- Smaller text on the pages, a slimmer sidebar with larger entries and more room between the parts of a page.
+- New chart colours around blue and cyan, tested for colour-vision deficiencies, with regular-weight
+  titles, fine grid lines, legends beside or below the plot, and separators in numbers from 10,000.
+- Charts no longer squeeze all data into one corner because of a typing error such as an age of 999:
+  such extreme values are left out of the drawing and named under the chart. Box plots, the outlier
+  table and all statistics still contain them.
+- Lists offer only what fits the column: no median for text, no hours for dates without a time, no
+  identifiers as groups, no CSV options for Excel files.
+- Explorer: every filter can be removed on its own. Cleaning: **Edit…** changes the selected
+  operation in a form or takes it off the list, and operations you added stay when the proposals are
+  renewed. A finding opens its own proposal in Cleaning. Loading the same rules twice adds them once.
+- Tables can be used with the keyboard, and lists show readable names instead of technical ones.
+- Spider charts for the quality dimensions, for groups compared over several columns and for records
+  per weekday, month or hour.
+- The tabs of Analyze go from single columns to relations between columns. Identifiers are left out
+  of the correlation unless they are asked for.
+- Fixed: bars in a chart could lose their colour shading at random when a chart was redrawn.
+
+**Python API** (additions)
+
+- `quality_score()`, `candidate_keys()`, `issue_rows()`, `query_rows()`, `value_counts()`,
+  `trend()`, `projection()`, `results()`, `undo()`, `preview_cleaning()`.
+- Validation rules: `set_rules()`, `suggest_rules()`, `validate_rules()`.
+- Feature engineering: `add_feature()`, `preview_feature()`, `apply_features()`, `set_modeling()`,
+  `suggest_feature_selection()` and pipelines.
+- `export_project()`, `export_validation_report()`, `export_feature_log()`,
+  `export_feature_pipeline()`; `generate_report()` accepts `sections` and `notes`.
+- Nine more cleaning operations (all need approval), twelve more quality findings and the module
+  `baba.charts`.
+
+**Behaviour changes to be aware of**
+
+- `correlations("kendall")` and `plot("correlation", method="kendall")` return a result; before,
+  they raised an error.
+- `check_quality()` reports more findings than before, most of them for information. No
+  additional operation runs without approval.
+- The HTML report has seventeen sections instead of thirteen, in a different order. It has a new
+  layout with centred charts and right-aligned numbers, and is your document: it no longer shows
+  Baba's name, logo, tagline or version. The default title is "Data analysis report - *file*". PDF
+  reports have page numbers and keep charts and headings together.
+- `suggest_cleaning()` lists the operations in the order in which they should run: text and
+  placeholders, types, duplicates, outliers, missing values. Before, a missing value could be filled
+  with a mean that still contained an outlier. `clean()` never reorders a plan it is given;
+  `CleaningPlan.in_run_order()` does it on request.
+- `convert_type` refuses a comma that cannot be a thousands separator, see below.
+- The Explorer search looks at values as the table shows them: `.0` no longer finds the whole
+  number 3.
+- Excel cells that hold text stay text by the same rules as in CSV files, see below. A column that
+  was a number in 0.8.91 can therefore be text in 0.9.1.
+- Integer columns with values of 16 digits or more are written to XLSX as text, because Excel keeps
+  15 digits only. `ExportResult.warnings` names them.
+- Rules and formulas compare decimal numbers with a tolerance of 1 in 10^12, so `0.1 + 0.2` equals
+  `0.3`. Whole numbers are compared exactly.
+- `export_project()` refuses a project name that contains a path or characters a file name cannot
+  have.
+- `clean()` creates an undo step only when an operation changed something.
+- Dates and decimal numbers stored as text are no longer reported as potential identifiers, and dates
+  no longer as high-cardinality text.
+
+**Fixed: values that could change without notice**
+
+- Excel: text cells such as `00123`, `+4412345` or a 20-digit number lost their zeros, sign or last
+  digits on import. Numbers that only look padded through their cell format (`00000`), numbers with
+  more digits than a computer number holds, and codes such as `12E5` now give a warning.
+- Excel: exported decimal numbers could differ in the 17th digit, and long whole numbers were rounded.
+- Blanking a value in a column of whole numbers above 2^53 (placeholders, invalid values, outliers)
+  rounded the other values of the column.
+- Converting text to numbers rounded whole numbers above 2^53. They now become exact integers, or
+  the conversion says which values it cannot keep.
+- `invalid_to_missing` with a pattern blanked valid whole numbers in a column that had gaps, because
+  it compared `12345.0` instead of `12345`. Patterns, lengths and allowed values in rules had the
+  same fault, and converting numbers to text wrote `12345.0`.
+- Feature engineering merged categories whose numbers differ after the sixth digit, one-hot columns
+  of two source columns could replace each other, and bins with narrow limits could share one label.
+- A rule whose limit was "not a number" passed every record. Such limits are refused.
+
+**Fixed**
+
+- The weekday chart of the previous dataset stayed on the Time tab when the next dataset had no dates.
+- The name of the vertical axis of a 3-D chart was cut off in a narrow window, and very long column
+  names could leave no room for the plot; charts now shorten them in the middle.
+- Dates before 1677 or after 2262 stopped the conversion of columns with several date formats
+  (with pandas 3; pandas 2 cannot hold such dates, and the operation is refused).
+- Damaged feature pipelines and wrong function arguments in formulas give a readable message.
+- Workbooks without formulas are read faster.
+- No use of pandas functions that pandas 3.1 has marked for removal.
+- Some decimal numbers with 16 or 17 digits were loaded from a CSV file, or converted from text,
+  with a different last digit (`0.16757427151615736` became `0.1675742715161573`), and exports then
+  wrote the changed number. They are now read exactly.
+- With pandas 3, the export note about removed NUL characters in column names and row labels
+  counted names that had none.
+- `1,5` became 15 when a column was converted with `,` as the thousands separator. Such values are
+  now reported as not convertible.
+- The number of mixed values in a column with three or more kinds of values was too low.
+- The application could crash when Python freed a replaced chart while background work was running.
+- A page opened while a task was still running could stay empty.
+- Showing a table with hundreds of columns froze the application for up to half a minute.
+
 ## 0.8.91
 
 Release date: 17 December 2026.

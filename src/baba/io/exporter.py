@@ -19,6 +19,7 @@ were changed. XLSX cannot store NUL either; there the export stops with a clear 
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import stat
@@ -324,7 +325,8 @@ def _strip_nul(df: pd.DataFrame, index: bool) -> tuple[pd.DataFrame, int, int]:
         cells += len(hits)
     labels = 0
     names = [_without_nul(c) for c in df.columns]
-    changed = sum(1 for a, b in zip(df.columns, names, strict=True) if a is not b)
+    # Compared by content: pandas 3 returns a new string object on every iteration.
+    changed = sum(1 for c in df.columns if isinstance(c, str) and NUL in c)
     if changed:
         if out is df:
             out = df.copy()
@@ -332,7 +334,7 @@ def _strip_nul(df: pd.DataFrame, index: bool) -> tuple[pd.DataFrame, int, int]:
         labels += changed
     if index and not isinstance(df.index, pd.MultiIndex):
         new_index = [_without_nul(v) for v in df.index]
-        flagged = sum(1 for a, b in zip(df.index, new_index, strict=True) if a is not b)
+        flagged = sum(1 for v in df.index if isinstance(v, str) and NUL in v)
         if flagged:
             if out is df:
                 out = df.copy()
@@ -381,7 +383,41 @@ def _excel_ready(df: pd.DataFrame, warnings: list[str]) -> pd.DataFrame:
                 out = df.copy()
             out[col] = df[col].dt.tz_convert("UTC").dt.tz_localize(None)
             warnings.append(f"{col!r}: time zone removed for Excel (values converted to UTC).")
+        elif ptypes.is_integer_dtype(dtype) and _too_long_for_excel(df[col]):
+            if out is df:
+                out = df.copy()
+            out[col] = df[col].astype(object).map(lambda v: v if pd.isna(v) else str(v))
+            warnings.append(
+                f"{col!r}: written as text, because Excel keeps only {EXCEL_DIGITS} digits of a "
+                "number and would change these."
+            )
     return out
+
+
+#: Significant digits Excel keeps of a number that is edited or typed in.
+EXCEL_DIGITS = 15
+
+
+def _too_long_for_excel(series: pd.Series) -> bool:
+    values = series.dropna()
+    limit = 10**EXCEL_DIGITS
+    return bool(((values >= limit) | (values <= -limit)).any()) if len(values) else False
+
+
+def _write_exact_floats(worksheet: Any, df: pd.DataFrame, offset: int) -> None:
+    """Store floats with every digit they need.
+
+    openpyxl writes numbers with 16 significant digits, but some floats need 17, so
+    0.16757427151615736 would come back as 0.1675742715161574. A cell that already holds
+    the text of its number is written as it is.
+    """
+    for position in range(df.shape[1]):
+        series = df.iloc[:, position]
+        if not ptypes.is_float_dtype(series.dtype):
+            continue
+        for row, value in enumerate(series.astype("float64").tolist(), start=2):
+            if math.isfinite(value) and float(f"{value:.16g}") != value:
+                worksheet.cell(row=row, column=position + 1 + offset)._value = repr(value)
 
 
 #: Python writes floats outside this range with an exponent (``1e-07``, ``1e+16``).
@@ -523,7 +559,8 @@ def export_dataframe(
             with pd.ExcelWriter(p, engine="openpyxl") as writer:
                 ready.to_excel(writer, index=index, sheet_name=sheet)
                 worksheet = writer.sheets[sheet]
-                offset = 1 if index else 0
+                offset = df.index.nlevels if index else 0
+                _write_exact_floats(worksheet, ready, offset)
                 for column, places in decimals.items():
                     number_format = "0." + "0" * places if places else "0"
                     for (cell,) in worksheet.iter_rows(

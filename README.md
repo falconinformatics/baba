@@ -34,11 +34,12 @@ Data preparation often happens in ad-hoc scripts and spreadsheets, where it is h
 
 | Area | What BABA provides |
 |---|---|
-| **Exploratory data analysis** | Overview, per-column profiles and statistics, missing-value analysis, Pearson and Spearman correlation, IQR and z-score outliers, and charts (histogram, box plot, bar, scatter, correlation heatmap, missing values). |
-| **Data quality assessment** | Duplicates, empty rows and columns, padded and invisible text, inconsistent spellings, mixed types, numbers and dates stored as text, ambiguous dates, placeholders such as `?` or `-999`, infinite values and more, each with a severity and a recommended correction. |
-| **Controlled data cleaning** | 6 safe operations and 14 operations that run only after your approval (imputation, type conversion, date parsing, category mapping, outlier treatment, de-duplication by key and others). |
-| **Validation** | Before/after metrics, and checks that the original is unchanged and that every removed row, removed column and changed column is accounted for by the cleaning history. |
-| **Reporting** | Cleaned data as CSV or XLSX, the cleaning log as CSV, and a single-file HTML report that works offline. |
+| **Exploratory data analysis** | Overview, per-column profiles and statistics, missing-value analysis, Pearson, Spearman and Kendall correlation, IQR and z-score outliers, trends over time, and charts from histograms and box plots to pair plots and rotatable 3-D charts. |
+| **Data quality assessment** | Duplicates, empty rows and columns, padded and invisible text, inconsistent spellings, mixed types, numbers and dates stored as text, ambiguous dates, placeholders such as `?` or `-999`, infinite values and more, each with a severity and a recommended correction, and a quality score that shows how it is calculated. |
+| **Controlled data cleaning** | 6 safe operations and 23 operations that run only after your approval (imputation, type conversion, date parsing, category mapping, unit conversion, outlier treatment, de-duplication by key and others), with previews and undo. |
+| **Validation** | Before/after metrics, and checks that the original is unchanged and that every removed row, removed column and changed column is accounted for by the cleaning history. Your own rules (ranges, allowed values, patterns, conditions between columns) are checked against the records. |
+| **Feature engineering** | Scaling, transformations, binning, encoding, date, text and calculated columns. Steps only add columns, can be undone and can be repeated on other data. |
+| **Reporting** | Cleaned data as CSV or XLSX, logs of every step, and a single-file HTML report that works offline, with the sections you choose. |
 | **Python API and desktop GUI** | One installation provides both. They share one processing engine, so the same input and the same approved operations give the same results. |
 
 ## Installation
@@ -97,7 +98,7 @@ baba
 
 or with `python -m baba`. `baba data.csv` opens a file on start-up, and `baba --version` prints the version.
 
-The sidebar follows a typical session: **Import** a file, get an **Overview**, browse it in the **Explorer**, **Analyze** distributions, correlations and outliers, review **Quality** findings, run **Cleaning** (safe operations pre-selected, everything else waiting for approval), check the **Validation** results and **Export** the data, the cleaning log or the HTML report.
+The sidebar follows a typical session: **Import** a file, get an **Overview**, browse it in the **Explorer**, **Analyze** distributions, correlations and outliers, review the findings of the **Quality Inspection**, run **Cleaning** (safe operations pre-selected, everything else waiting for approval), check your rules under **Quality Assurance & Validation**, derive new columns with **Feature Engineering**, compare the **Results** with the original, put together a **Report** and **Export** the data, the logs or the complete project.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-overview.png" alt="The Overview page with dataset metrics and charts" width="860">
@@ -116,7 +117,7 @@ The sidebar follows a typical session: **Import** a file, get an **Overview**, b
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-validation.png" alt="The Validation page comparing the data before and after cleaning" width="860">
+  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-validation.png" alt="The Quality Assurance and Validation page with validation rules and their results" width="860">
 </p>
 
 The [desktop application guide](https://github.com/falconinformatics/baba/blob/main/docs/gui-guide.md) describes every page and option.
@@ -178,6 +179,19 @@ from baba import BABAConfig
 
 strict = BABA("customers.csv", config=BABAConfig(high_missing_threshold=40, iqr_multiplier=3.0))
 print(len(strict.check_quality().to_frame()))
+```
+
+**Check your own rules and add features.** Every step can be undone.
+
+```python
+from baba.validation.rules import ValidationRule
+
+baba.set_rules([ValidationRule("range", ["age"], {"min": 0, "max": 120})])
+print(baba.validate_rules().to_frame()[["status", "rule", "violations"]])
+
+baba.add_feature("minmax_scale", ["age"])
+print(baba.results().observations)
+baba.undo()  # takes the new column back
 ```
 
 The [API reference](https://github.com/falconinformatics/baba/blob/main/docs/api-reference.md) lists every loading option, chart type, configuration field, export option and exception.

@@ -116,7 +116,7 @@ filterwarnings = ["error::pandas.errors.PerformanceWarning"]
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-extend-exclude = [".venv", "build", "dist"]
+extend-exclude = [".venv", "build", "dist", "QA_REPORTS"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PL"]
@@ -150,5 +150,5 @@ no_implicit_optional = true
 files = ["src/baba"]
 
 [[tool.mypy.overrides]]
-module = ["scipy.*", "openpyxl.*", "matplotlib.*"]
+module = ["scipy.*", "openpyxl.*", "matplotlib.*", "mpl_toolkits.*"]
 ignore_missing_imports = true

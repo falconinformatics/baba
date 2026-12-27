@@ -45,8 +45,10 @@ def test_primary_roles_use_the_palette() -> None:
     assert t["selected"] == theme.SKY
     assert t["border"] == theme.GREY
     assert t["warning"] == theme.ORANGE
-    assert theme.CHART["primary"] == theme.BLUE
-    assert theme.CHART["accent"] == theme.ORANGE
+    # charts are blue and cyan, with coral for what needs attention
+    assert theme.CHART["primary"] == theme.CHART_BLUE
+    assert theme.CHART["secondary"] == theme.CHART_CYAN
+    assert theme.CHART["accent"] == theme.CHART_CORAL
     # the old bright brand blue is gone
     assert "#0082FB" not in {v.upper() for v in t.values()}
 
@@ -165,7 +167,10 @@ def test_source_artwork_is_kept() -> None:
 def test_chart_palette_is_on_brand() -> None:
     from baba.eda import visualization as viz
 
-    assert viz.PRIMARY == theme.BLUE
-    assert viz.ACCENT == theme.ORANGE
-    assert viz.CATEGORICAL[:3] == (theme.BLUE, theme.ORANGE, theme.NAVY)
-    assert viz.TYPE_COLORS["numeric"] == theme.BLUE
+    blue = theme.CHART_BLUE
+    assert blue == viz.PRIMARY
+    assert theme.CHART_CYAN == viz.SECONDARY
+    assert theme.CHART_CORAL == viz.ACCENT
+    assert viz.CATEGORICAL[:3] == (blue, theme.CHART_CYAN, theme.CHART_CORAL)
+    assert len(set(viz.CATEGORICAL)) == len(viz.CATEGORICAL)
+    assert viz.TYPE_COLORS["numeric"] == blue

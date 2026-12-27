@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
@@ -19,7 +21,7 @@ class Page(QWidget):
     nav_icon = ""
     subtitle = ""
     #: Show ``subtitle`` under the page title. It is always the sidebar tooltip.
-    show_subtitle = True
+    show_subtitle = False
     #: Optional short note in small grey text at the top right of the page header.
     header_note = ""
     requires_data = True
@@ -27,7 +29,8 @@ class Page(QWidget):
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.state = state
-        self._seen_version: tuple[int, int] | None = None
+        self._seen_version: tuple[int, ...] | None = None
+        self._target: dict[str, Any] | None = None
         self.layout_ = QVBoxLayout(self)
         self.layout_.setContentsMargins(28, 20, 28, 18)
         self.layout_.setSpacing(12)
@@ -83,10 +86,33 @@ class Page(QWidget):
         """Called by the window when this page becomes visible."""
         if self.requires_data and self.state.engine is None:
             return
-        key = (id(self.state.engine), self.state.engine.version if self.state.engine else -1)
-        if key != self._seen_version:
-            self._seen_version = key
+        if self.state.tasks.busy:
+            return  # the window calls this again when the running task has finished
+        if self._data_key() != self._seen_version:
+            self.mark_current()
             self.refresh()
+
+    def _data_key(self) -> tuple[int, ...]:
+        """Changes whenever the data, the dataset or the validation rules change."""
+        engine = self.state.engine
+        return (-1,) if engine is None else (id(engine), engine.version, engine.rules_version)
+
+    def mark_current(self) -> None:
+        """The page shows the data as it is now; no refresh is needed until it changes."""
+        self._seen_version = self._data_key()
 
     def refresh(self) -> None:
         """Recompute and redraw the page."""
+
+    def set_target(self, target: dict[str, Any]) -> None:
+        """Remember what another page asked to show; see :meth:`open_target`."""
+        self._target = target or None
+
+    def flush_target(self) -> None:
+        """Show the requested target. Called by the window once the page is up to date."""
+        target, self._target = self._target, None
+        if target:
+            self.open_target(target)
+
+    def open_target(self, target: dict[str, Any]) -> None:
+        """Show what another page asked for (a column, a filter, a tab)."""

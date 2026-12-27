@@ -145,9 +145,12 @@ def test_sidebar_labels_and_keyboard_focus(window: MainWindow) -> None:
         "Overview",
         "Explorer",
         "Analyze",
-        "Quality",
+        "Quality Inspection",
         "Cleaning",
-        "Validation",
+        "Quality Assurance & Validation",
+        "Feature Engineering",
+        "Results",
+        "Report",
         "Export",
         "About",
     ]
@@ -210,7 +213,7 @@ def test_import_page_texts_and_csv_options_row(window: MainWindow) -> None:
     )
 
 
-def test_import_status_and_bold_file_details(
+def test_import_status_and_file_details(
     qtbot,
     window: MainWindow,
     tmp_path: Path,  # type: ignore[no-untyped-def]
@@ -225,15 +228,21 @@ def test_import_status_and_bold_file_details(
     for expected in ("File:", str(csv), "Format:", "CSV", "Size:", "Rows × columns:", "3 × 2"):
         assert expected in text
     document = home.info.document()
+    names, values = [], []
     block = document.begin()
     while block.isValid():
         it = block.begin()
         while not it.atEnd():
             fragment = it.fragment()
             if fragment.text().strip():
-                assert fragment.charFormat().fontWeight() >= 600, fragment.text()
+                assert fragment.charFormat().fontWeight() < 600, fragment.text()  # no bold wall
+                muted = fragment.charFormat().foreground().color().name().upper()
+                quiet = muted == theme.TOKENS["text_secondary"].upper()
+                (names if quiet else values).append(fragment.text())
             it += 1
         block = block.next()
+    assert "File:" in names and "Format:" in names  # names step back, values stand out
+    assert str(csv) in values and "CSV" in values
 
 
 def test_file_details_html_escapes_values_and_notes() -> None:
@@ -347,8 +356,10 @@ def test_overview_has_no_subtitle_line_but_keeps_the_tooltip(window: MainWindow)
     # still explained in the sidebar tooltip (once a dataset is loaded)
     row = window.pages.index(overview)
     assert window.nav.item(row).toolTip() in {overview.subtitle, "Load a dataset first"}
-    eda = window.page(EDAPage)  # other pages keep their subtitle line
-    assert eda.findChild(QLabel, "pageSubtitle").text() == eda.subtitle
+    # only Import and About keep the line; the other pages explain themselves in the tooltip
+    shown = [type(p).__name__ for p in window.pages if p.findChild(QLabel, "pageSubtitle")]
+    assert shown == ["HomePage", "AboutPage"]
+    assert all(page.subtitle for page in window.pages)
 
 
 def test_tiles_tabs_and_chart_picker_styles() -> None:
@@ -356,18 +367,18 @@ def test_tiles_tabs_and_chart_picker_styles() -> None:
     card = qss.split("QFrame#card {", 1)[1].split("}", 1)[0]
     assert f"background: {theme.WHITE}" in card  # white tiles
     value = qss.split("QLabel#cardValue {", 1)[1].split("}", 1)[0]
-    assert "font-size: 17pt" in value and "font-weight: 700" in value
+    assert "font-size: 13pt" in value and "font-weight: 600" in value
     title = qss.split("QLabel#cardTitle {", 1)[1].split("}", 1)[0]
-    assert "font-size: 10.5pt" in title and "font-weight: 700" in title
+    assert "font-size: 9.5pt" in title and "font-weight: 400" in title
     tab = qss.split("QTabBar::tab {", 1)[1].split("}", 1)[0]
-    assert f"border: 1px solid {theme.TOKENS['border_strong']}" in tab  # every tab is a box
+    assert f"border: 1px solid {theme.TOKENS['border']}" in tab  # every tab is a box
     selected = qss.split("QTabBar::tab:selected {", 1)[1].split("}", 1)[0]
     assert f"border: 1px solid {theme.BLUE}" in selected
     chart = qss.split('QComboBox#chartKind, QComboBox[variant="picker"] {', 1)[1].split("}", 1)[0]
-    assert f"border: 2px solid {theme.BLUE}" in chart
+    assert f"border: 1px solid {theme.BLUE}" in chart and theme.TOKENS["selected_soft"] in chart
 
 
-def test_column_detail_has_boxed_headings_and_bold_rows(
+def test_column_detail_shows_quiet_names_and_clear_values(
     qtbot,
     window: MainWindow,
     messy_csv: Path,  # type: ignore[no-untyped-def]
@@ -377,27 +388,26 @@ def test_column_detail_has_boxed_headings_and_bold_rows(
     assert eda.chart_kind.objectName() == "chartKind"
     eda.column_combo.setCurrentText("age")
     document = eda.column_text.document()
-    bold, plain = 0, 0
+    strong, quiet, muted = [], [], theme.TOKENS["text_secondary"].upper()
     block = document.begin()
     while block.isValid():
         it = block.begin()
         while not it.atEnd():
             fragment = it.fragment()
             if fragment.text().strip():
-                weight = fragment.charFormat().fontWeight()
-                bold += weight >= 700
-                plain += weight < 700
+                form = fragment.charFormat()
+                if form.fontWeight() >= 600:
+                    strong.append(fragment.text())
+                    assert form.fontWeight() < 700, fragment.text()  # no heavy bold
+                elif form.foreground().color().name().upper() == muted:
+                    quiet.append(fragment.text())
             it += 1
         block = block.next()
+    assert {"age", "Statistics"} <= set(strong)  # headings and values
+    assert {"Missing", "mean", "median"} <= set(quiet) and not set(quiet) & set(strong)
     frames = [document.rootFrame(), *document.rootFrame().childFrames()]
-    tables = sum(1 for frame in frames if frame.frameFormat().isTableFormat())
-    boxed = [
-        frame
-        for frame in frames
-        if frame.frameFormat().isTableFormat() and frame.frameFormat().border() > 0
-    ]
-    assert tables >= 4 and len(boxed) >= 2  # "age" and "Statistics" headings are boxes
-    assert bold > plain  # the detail rows are bold; only the type line is not
+    tables = [f.frameFormat() for f in frames if f.frameFormat().isTableFormat()]
+    assert len(tables) >= 4 and sum(t.border() > 0 for t in tables) >= 2  # boxed headings
 
 
 def test_column_detail_html_escapes_values() -> None:
@@ -469,7 +479,7 @@ def test_analyze_tabs_are_organized(
         assert combo.property("variant") == "picker"
         assert any(lb.buddy() is combo for lb in eda.findChildren(QLabel, "pickerLabel"))
     # the strong-pairs list only shows when there are strong pairs
-    result = eda.result.correlations[eda.corr_method.currentText()]
+    result = eda.result.correlations[eda.corr_method.currentData()]
     result.strong_pairs = []
     eda.show_correlation()
     assert eda.corr_table.isHidden()
@@ -540,3 +550,59 @@ def test_action_buttons_look_like_the_passed_message(window: MainWindow) -> None
     assert tokens["action_bg"] == tokens["success_soft"]
     assert tokens["action_edge"] == tokens["success"]
     assert "QPushButton#navy" not in qss and "navy_button" not in tokens
+
+
+def test_table_headings_are_readable_but_never_change_the_users_columns(qtbot) -> None:  # type: ignore[no-untyped-def]
+    from baba.gui.widgets import make_table_view, set_frame
+
+    view = make_table_view(empty="Nothing here.")
+    qtbot.addWidget(view)
+    frame = pd.DataFrame({"rows_before": [1, 2], "my_note": ["a", "b"]})
+    horizontal, display = Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole
+    align = Qt.ItemDataRole.TextAlignmentRole
+
+    set_frame(view, frame)  # one of Baba's own tables
+    head = [view.model().headerData(i, horizontal, display) for i in range(2)]
+    assert head == ["Rows before", "My note"]
+    # numbers have their heading on the right, text on the left
+    assert view.model().headerData(0, horizontal, align) & int(Qt.AlignmentFlag.AlignRight)
+    assert view.model().headerData(1, horizontal, align) & int(Qt.AlignmentFlag.AlignLeft)
+
+    set_frame(view, frame, highlight_missing=True)  # the user's data
+    head = [view.model().headerData(i, horizontal, display) for i in range(2)]
+    assert head == ["rows_before", "my_note"]
+
+    set_frame(view, frame.iloc[:0])
+    view.resize(300, 200)
+    assert not view.grab().isNull()  # the message for an empty table is painted
+
+
+def test_a_table_on_screen_uses_the_full_width_when_it_is_filled(qtbot) -> None:  # type: ignore[no-untyped-def]
+    from baba.gui.widgets import make_table_view, set_frame
+
+    view = make_table_view()
+    qtbot.addWidget(view)
+    view.resize(900, 300)
+    view.show()
+    frame = pd.DataFrame({"count": [1, 2], "message": ["a", "b"]})
+    for _ in range(2):  # filled for the first time, and again
+        set_frame(view, frame)
+        assert view.horizontalHeader().length() == view.viewport().width()
+    # a number is not stretched away from its neighbours; the text beside it takes the room
+    set_frame(view, frame[["message", "count"]])
+    header = view.horizontalHeader()
+    assert header.length() == view.viewport().width()
+    assert header.sectionSize(1) < header.sectionSize(0)
+
+
+def test_the_tiles_of_a_grid_share_one_arrangement(qtbot) -> None:  # type: ignore[no-untyped-def]
+    from baba.gui.widgets import CardGrid
+
+    grid = CardGrid(["Rows", "Missing cells"], columns=2)
+    qtbot.addWidget(grid)
+    grid.resize(900, 80)
+    grid.show()
+    grid.set_values({"Rows": "5", "Missing cells": "1"})
+    assert {card.arrangement for card in grid.cards.values()} == {"full"}
+    grid.set_values({"Missing cells": "1,000,000,000,000,000,000,000,000,000,000 (100.0%)"})
+    assert {card.arrangement for card in grid.cards.values()} == {"stacked"}

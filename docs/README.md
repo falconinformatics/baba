@@ -8,7 +8,8 @@ The guides below live in this repository; there is no separately hosted document
 |---|---|
 | [API reference](api-reference.md) | Loading options, analysis methods, chart types, every `BABAConfig` field, export and report options, exceptions. |
 | [Desktop application guide](gui-guide.md) | Starting the application, command-line options, every page of the workflow, screenshots. |
-| [Cleaning and validation](cleaning-and-validation.md) | The approval model, cleaning plans, every cleaning operation and its parameters, operation outcomes, validation checks, quality detection rules and thresholds. |
+| [Cleaning and validation](cleaning-and-validation.md) | The approval model, cleaning plans, every cleaning operation and its parameters, operation outcomes, validation checks, your own validation rules, the quality score, quality detection rules and thresholds. |
+| [Feature engineering](feature-engineering.md) | New columns from existing ones: every operation, previews, pipelines, target leakage, advice on choosing columns. |
 | [Security and privacy](security-and-privacy.md) | Local processing, what outputs contain, file-reading limits, formula protection, atomic writes, HTML escaping, error-message hygiene. |
 | [Development guide](DEVELOPMENT.md) | Setup, source layout, adding a cleaning operation, quality commands, continuous integration, packaging and releasing. |
 

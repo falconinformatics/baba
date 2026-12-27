@@ -104,7 +104,7 @@ def test_none_config_means_defaults() -> None:
 def test_invalid_options_raise_baba_errors() -> None:
     b = BABA(data=pd.DataFrame({"a": [1.0, 2.0, 3.0, 4.0]}))
     with pytest.raises(BABAError):
-        b.correlations("kendall")  # type: ignore[arg-type]
+        b.correlations("tau")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="method"):  # still a ValueError for old callers
         b.outliers("mad")  # type: ignore[arg-type]
     with pytest.raises(BABAError):
@@ -378,21 +378,19 @@ def test_cleaning_agrees_with_the_quality_check() -> None:
 # --- 9. font warnings ---------------------------------------------------------------------
 
 
-def test_title_weight_follows_the_installed_font(
+def test_titles_use_a_weight_every_font_has(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from baba.eda import visualization as viz
 
-    assert viz._pick_title_weight("No Such Font Family") == "bold"
-    assert viz.TITLE_WEIGHT in ("semibold", "bold")
     # DejaVu Sans (the Linux default) has no semibold: charts must not ask for it, because
     # Matplotlib would log "findfont: Failed to find font weight semibold".
-    assert viz._pick_title_weight("DejaVu Sans") == "bold"
+    assert viz.TITLE_WEIGHT == "normal"
     monkeypatch.setattr(viz, "FONT_FAMILY", "DejaVu Sans")
-    monkeypatch.setattr(viz, "TITLE_WEIGHT", viz._pick_title_weight("DejaVu Sans"))
     with caplog.at_level(logging.WARNING, logger="matplotlib.font_manager"):
         fig = viz.histogram(pd.Series([1.0, 2.0, 3.0, 9.0], name="x"))
         viz.figure_to_base64(fig)
+    assert fig.axes[0].title.get_fontweight() == "normal"
     assert not [r for r in caplog.records if "Failed to find" in r.getMessage()]
 
 

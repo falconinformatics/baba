@@ -173,6 +173,7 @@ class AboutPage(Page):
     nav_title = "About"
     nav_icon = "nav-about.svg"
     subtitle = _about.PRODUCT_TAGLINE
+    show_subtitle = True
     requires_data = False
 
     def __init__(self, state: AppState, parent: QWidget | None = None) -> None:
@@ -328,10 +329,10 @@ class AboutPage(Page):
         text.addWidget(name)
         rows: list[tuple[str, QWidget]] = [
             ("Website", link_label(_about.COMPANY_WEBSITE)),
-            ("LinkedIn", link_label(_about.COMPANY_LINKEDIN)),
         ]
         for i, email in enumerate(_about.COMPANY_EMAILS):
             rows.append(("Email" if i == 0 else "", link_label(f"mailto:{email}", email)))
+        rows.append(("LinkedIn", link_label(_about.COMPANY_LINKEDIN)))
         grid = details_grid(rows)
         # Copyright at the bottom right (no rule below it): on the last contact line when
         # there is room, otherwise on its own line (placed by _arrange).

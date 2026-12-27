@@ -146,59 +146,76 @@ SEVERITY_COLORS: dict[str, str] = {
 # ---------------------------------------------------------------------------
 # Chart palette
 # ---------------------------------------------------------------------------
-#: Categorical series, in a fixed order (blue/orange first: distinguishable
-#: with the common forms of colour-vision deficiency). Never cycle by rank.
+# Charts have their own fresh, slightly brighter colours so that data stands out from the calm
+# surfaces of the application. Blue and cyan lead; the others are used for further groups and
+# for meaning (coral: attention, amber: the step below it). All six were checked in every
+# pair for colour-vision deficiency and normal vision; group markers differ as well.
+CHART_BLUE = "#2F80DA"
+CHART_CYAN = "#1FBDD4"
+CHART_CORAL = "#EE6F5E"
+CHART_INDIGO = "#4340A8"
+CHART_AMBER = "#DDAE2C"
+CHART_PLUM = "#A44A8E"
+#: Categorical series, in a fixed order. Never cycle by rank.
 CHART_CATEGORICAL: tuple[str, ...] = (
-    BLUE,
-    ORANGE,
-    NAVY,
-    mix(BLUE, SKY, 0.5),
-    mix(NAVY, GREY, 0.6),
-    mix(ORANGE, WHITE, 0.45),
+    CHART_BLUE,
+    CHART_CYAN,
+    CHART_CORAL,
+    CHART_INDIGO,
+    CHART_AMBER,
+    CHART_PLUM,
 )
 CHART: dict[str, str] = {
-    "primary": BLUE,  # single-series bars, histograms, points
-    "accent": ORANGE,  # outliers, values above a warning threshold
-    "fill": SKY,  # box bodies, soft areas
-    "edge": NAVY,  # box outlines, medians
-    "ink": NAVY,  # titles
+    "primary": CHART_BLUE,  # single-series bars, histograms, points
+    "secondary": CHART_CYAN,  # the companion of the primary colour, e.g. "original"
+    "accent": CHART_CORAL,  # outliers, values above a warning threshold
+    "accent_soft": mix(CHART_AMBER, WHITE, 0.2),  # the step below an accent
+    "fill": mix(CHART_CYAN, WHITE, 0.72),  # box bodies, soft areas
+    "edge": CHART_BLUE,  # box outlines, whiskers
+    "ink": NAVY,  # titles, medians
     "subtle": TOKENS["text_secondary"],  # axis labels and ticks
-    "muted": mix(NAVY, GREY, 0.75),  # de-emphasised data
-    "grid": mix(GREY, WHITE, 0.4),
-    "spine": GREY,
+    "muted": mix(NAVY, GREY, 0.84),  # de-emphasised data
+    "track": mix(GREY, WHITE, 0.55),  # the empty part of a 0-100 bar
+    "grid": mix(GREY, WHITE, 0.45),
+    "spine": mix(GREY, NAVY, 0.04),
     "background": WHITE,
 }
 #: Each detected column type keeps one colour wherever it appears.
 TYPE_COLORS: dict[str, str] = {
-    "numeric": BLUE,
-    "categorical": NAVY,
-    "boolean": mix(BLUE, SKY, 0.5),
-    "datetime": mix(NAVY, GREY, 0.6),
-    "mixed": ORANGE,
-    "other": mix(ORANGE, WHITE, 0.45),
+    "numeric": CHART_BLUE,
+    "categorical": CHART_CYAN,
+    "boolean": CHART_INDIGO,
+    "datetime": CHART_AMBER,
+    "mixed": CHART_CORAL,
+    "other": CHART_PLUM,
     "empty": mix(GREY, NAVY, 0.14),
 }
-#: Diverging scale for correlations: blue (negative) - neutral - orange (positive).
+#: Diverging scale for correlations: blue (negative) - neutral - coral (positive).
 DIVERGING: tuple[str, ...] = (
-    mix(BLUE, NAVY, 0.3),
-    mix(BLUE, WHITE, 0.45),
-    mix(GREY, WHITE, 0.5),
-    mix(ORANGE, WHITE, 0.45),
-    mix(ORANGE, NAVY, 0.2),
+    CHART_BLUE,
+    mix(CHART_BLUE, WHITE, 0.55),
+    mix(GREY, WHITE, 0.65),
+    mix(CHART_CORAL, WHITE, 0.55),
+    CHART_CORAL,
 )
-#: Brand shade ramp for single-series charts: light sky -> classic blue -> deep navy.
-#: Bars and points take a shade from this ramp by value, so charts read as
-#: blue-family tones rather than one flat colour.
+#: Sequential ramp (pale cyan, cyan, blue, indigo; steadily darker) where the shade itself
+#: carries a value.
 CHART_SHADES: tuple[str, ...] = (
-    mix(SKY, BLUE, 0.35),
-    mix(SKY, BLUE, 0.7),
-    BLUE,
-    mix(BLUE, NAVY, 0.45),
-    NAVY,
+    mix(CHART_CYAN, WHITE, 0.7),
+    CHART_CYAN,
+    CHART_BLUE,
+    CHART_INDIGO,
+)
+#: Quality shares: only what needs attention is strong, "all good" stays pale.
+CHART_QUALITY: tuple[str, ...] = (
+    mix(CHART_CORAL, WHITE, 0.15),
+    mix(CHART_AMBER, WHITE, 0.6),
+    mix(CHART_CYAN, WHITE, 0.92),
+    mix(CHART_CYAN, WHITE, 0.78),
 )
 
-#: Sequential scale for the missing-value matrix (darker = missing).
-SEQUENTIAL: tuple[str, ...] = (mix(GREY, WHITE, 0.6), NAVY)
+#: Sequential scale for the missing-value matrix (blue = missing).
+SEQUENTIAL: tuple[str, ...] = (mix(CHART_CYAN, WHITE, 0.86), CHART_BLUE)
 
 FONT_STACK = '"Segoe UI", -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif'
 

@@ -153,6 +153,94 @@ class DatasetProfile:
             )
         return pd.DataFrame.from_records(records)
 
+    def numeric_frame(self) -> pd.DataFrame:
+        """Every numeric statistic, one row per numeric column."""
+        rows = []
+        for p in self.columns.values():
+            n = p.numeric
+            if n is None:
+                continue
+            rows.append(
+                {
+                    "column": p.name,
+                    "count": n.count,
+                    "missing": p.missing,
+                    "unique values": p.distinct,
+                    "mean": n.mean,
+                    "median": n.median,
+                    "mode": n.mode,
+                    "std": n.std,
+                    "variance": n.variance,
+                    "min": n.min,
+                    **{k: n.percentiles.get(k) for k in ("p1", "p5", "p10")},
+                    "q1": n.q1,
+                    "q3": n.q3,
+                    **{k: n.percentiles.get(k) for k in ("p90", "p95", "p99")},
+                    "max": n.max,
+                    "range": n.range,
+                    "iqr": n.iqr,
+                    "skewness": n.skewness,
+                    "kurtosis": n.kurtosis,
+                    "cv": n.cv,
+                    "zeros": n.zeros,
+                    "negatives": n.negatives,
+                    "infinite": n.infinite_count,
+                }
+            )
+        return pd.DataFrame.from_records(rows)
+
+    def categorical_frame(self) -> pd.DataFrame:
+        """Frequency structure of the categorical, mixed and boolean columns."""
+        rows = []
+        for p in self.columns.values():
+            c = p.categorical
+            if c is None:
+                continue
+            least = c.least_values[0] if c.least_values else None
+            rows.append(
+                {
+                    "column": p.name,
+                    "type": p.semantic_type,
+                    "count": p.non_null,
+                    "missing": p.missing,
+                    "categories": c.distinct,
+                    "most frequent": c.top_values[0][0] if c.top_values else None,
+                    "its share_%": round(100 * c.top_share, 2),
+                    "least frequent": least[0] if least else None,
+                    "its count": least[1] if least else None,
+                    "rare categories": c.rare_categories,
+                    "rows in rare": c.rare_rows,
+                    "imbalance (max/min)": c.imbalance,
+                    "evenness (0-1)": c.evenness,
+                    "cardinality_%": round(100 * c.cardinality_ratio, 2),
+                }
+            )
+        return pd.DataFrame.from_records(rows)
+
+    def datetime_frame(self) -> pd.DataFrame:
+        """Date range and validity of date/time columns and of text columns holding dates."""
+        rows = []
+        for p in self.columns.values():
+            d = p.datetime
+            if d is None:
+                continue
+            rows.append(
+                {
+                    "column": p.name,
+                    "stored as": "text" if d.parsed_from_text else "date/time",
+                    "format": d.format or ("ambiguous" if d.ambiguous else ""),
+                    "valid": d.valid_count,
+                    "invalid": d.invalid_count,
+                    "missing": p.missing,
+                    "earliest": d.min,
+                    "latest": d.max,
+                    "range_days": d.range_days,
+                    "distinct": p.distinct,
+                    "note": "; ".join(d.notes),
+                }
+            )
+        return pd.DataFrame.from_records(rows)
+
 
 def profile_column(
     series: pd.Series,
@@ -219,6 +307,8 @@ def profile_column(
 def _looks_like_identifier(series: pd.Series, p: ColumnProfile, config: BABAConfig) -> bool:
     if p.non_null < config.identifier_min_rows or p.semantic_type not in (NUMERIC, CATEGORICAL):
         return False
+    if p.date_candidate:
+        return False  # one record per day does not make the day a key
     if p.semantic_type == NUMERIC:
         values = pd.to_numeric(series.dropna(), errors="coerce").to_numpy(dtype=float)
         if not np.all(np.isfinite(values)) or not np.all(np.mod(values, 1) == 0):
@@ -227,6 +317,8 @@ def _looks_like_identifier(series: pd.Series, p: ColumnProfile, config: BABAConf
         texts = string_values(series)
         if not texts.empty and texts.str.len().mean() > 40:
             return False  # free text, not a key
+        if p.numeric_as_text and texts.str.contains(r"\.\d", regex=True).any():
+            return False  # measurements with decimals, only stored as text
     all_unique = p.distinct == p.non_null
     name_hint = bool(_ID_NAME_RE.search(p.name))
     if all_unique and p.missing_percent < 5.0:

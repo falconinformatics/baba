@@ -144,6 +144,7 @@ def test_bug005_replace_overwrites_after_confirmation(
     export_page.export_all()
     qtbot.waitUntil((tmp_path / "cleaning_log.csv").exists, timeout=20000)
     qtbot.waitUntil(lambda: "my own report" not in mine.read_text(encoding="utf-8"), timeout=20000)
+    qtbot.waitUntil(lambda: not export_page.state.tasks.busy, timeout=20000)
 
 
 def test_bug005_empty_folder_is_not_asked(
@@ -158,6 +159,7 @@ def test_bug005_empty_folder_is_not_asked(
     monkeypatch.setattr(ExportPage, "_confirm_replace", never)
     export_page.export_all()
     qtbot.waitUntil((tmp_path / "cleaning_log.csv").exists, timeout=20000)
+    qtbot.waitUntil(lambda: not export_page.state.tasks.busy, timeout=20000)
     qtbot.wait(500)
 
 
@@ -218,8 +220,10 @@ def test_plan_parameters_never_show_exponents() -> None:
     assert "0.0000001" in _json.dumps(plan.operations[0].params)
 
 
-def test_sidebar_font_one_point_larger() -> None:
+def test_sidebar_text_is_larger_than_the_page_text() -> None:
     from baba.gui.window import stylesheet
 
     rule = re.search(r"QListWidget#nav \{[^}]*\}", stylesheet())
-    assert rule and "font-size: 13pt" in rule.group(0)
+    assert rule and "font-size: 11.5pt" in rule.group(0)
+    base = re.search(r"font-size: ([\d.]+)pt", stylesheet())
+    assert base and base.group(1) == "9.5"

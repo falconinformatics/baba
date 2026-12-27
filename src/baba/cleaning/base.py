@@ -64,8 +64,96 @@ class OperationSpec:
     def is_safe(self) -> bool:
         return self.category == SAFE
 
+    @property
+    def group(self) -> str:
+        """The kind of operation, for grouping them in lists (see :data:`GROUPS`)."""
+        return next((g for g, names in GROUPS.items() if self.name in names), "Other")
+
 
 OPERATIONS: dict[str, OperationSpec] = {}
+
+#: Operation groups, in the order they are listed.
+GROUPS: dict[str, tuple[str, ...]] = {
+    "Text": (
+        "trim_whitespace",
+        "whitespace_to_missing",
+        "normalize_unicode_spaces",
+        "standardize_case",
+        "find_replace_text",
+        "clean_identifier",
+    ),
+    "Values and categories": (
+        "replace_values",
+        "map_categories",
+        "replace_with_missing",
+        "invalid_to_missing",
+        "round_numbers",
+        "standardize_units",
+    ),
+    "Missing values": (
+        "impute_mean",
+        "impute_median",
+        "impute_mode",
+        "impute_by_group",
+        "fill_value",
+        "fill_missing_category",
+        "drop_missing_rows",
+        "drop_sparse_rows",
+    ),
+    "Data types and dates": ("convert_type", "parse_dates", "parse_dates_mixed"),
+    "Duplicates and structure": (
+        "drop_duplicates",
+        "drop_duplicates_by_keys",
+        "drop_empty_rows",
+        "drop_empty_columns",
+        "drop_columns",
+    ),
+    "Outliers": ("treat_outliers",),
+}
+
+#: The order in which the steps of a recommended plan run. Each stage needs the result of
+#: the ones before it: a placeholder such as "N/A" must be gone before a column can become
+#: numeric, spellings and types must agree before rows can be recognised as duplicates, and
+#: outlier limits must be learned from observed values, before imputation adds artificial ones.
+RUN_ORDER: tuple[tuple[str, ...], ...] = (
+    ("normalize_unicode_spaces",),
+    ("trim_whitespace",),
+    ("whitespace_to_missing",),
+    ("drop_empty_columns",),
+    ("drop_empty_rows",),
+    ("replace_with_missing",),
+    (
+        "find_replace_text",
+        "clean_identifier",
+        "standardize_case",
+        "map_categories",
+        "replace_values",
+        "standardize_units",
+    ),
+    ("convert_type", "parse_dates", "parse_dates_mixed"),
+    ("invalid_to_missing",),
+    ("drop_duplicates", "drop_duplicates_by_keys"),
+    ("drop_columns", "drop_sparse_rows"),
+    ("treat_outliers",),
+    (
+        "impute_mean",
+        "impute_median",
+        "impute_mode",
+        "impute_by_group",
+        "fill_value",
+        "fill_missing_category",
+        "drop_missing_rows",
+    ),
+    ("round_numbers",),
+)
+
+
+def run_stage(operation: str) -> int:
+    """Position of an operation in :data:`RUN_ORDER`; an unknown one comes last."""
+    return next(
+        (i for i, names in enumerate(RUN_ORDER) if operation in names),
+        len(RUN_ORDER),
+    )
 
 
 def register(
@@ -151,6 +239,32 @@ def _same(x: Any, y: Any) -> bool:
         return bool(x == y)
     except (TypeError, ValueError):
         return False
+
+
+#: Whole numbers beyond this magnitude cannot all be told apart as floats.
+MAX_EXACT_FLOAT_INT = 2**53
+
+
+def has_large_integers(series: pd.Series) -> bool:
+    """Whether an integer column holds numbers that a float column would round."""
+    values = series.dropna()
+    return bool(
+        len(values) and ((values >= MAX_EXACT_FLOAT_INT) | (values <= -MAX_EXACT_FLOAT_INT)).any()
+    )
+
+
+def blank_where(series: pd.Series, mask: pd.Series) -> pd.Series:
+    """``series`` with missing values where ``mask`` is true and every other value kept.
+
+    pandas turns an integer column with gaps into floats, which would round very large
+    whole numbers; those columns become ``Int64`` instead.
+    """
+    if mask.any() and ptypes.is_integer_dtype(series.dtype) and has_large_integers(series):
+        try:
+            series = series.astype("Int64")
+        except (TypeError, ValueError, OverflowError):
+            series = series.astype("UInt64")
+    return series.where(~mask)
 
 
 def column_outcome(

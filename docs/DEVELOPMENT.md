@@ -20,13 +20,17 @@ PySide6-Essentials is a normal runtime dependency, so the GUI is always installe
 |---|---|
 | `src/baba/engine.py` | `BABA` class — the only entry point the API and GUI use |
 | `src/baba/io/` | readers and atomic exporters |
-| `src/baba/eda/` | type inference, overview, profiling, statistics, missing values, correlation, outliers, charts |
-| `src/baba/quality/` | quality checks |
+| `src/baba/eda/` | type inference, overview, profiling, statistics, missing values, correlation, outliers, distributions, time, projection, the basic charts |
+| `src/baba/charts/` | the chart library: distributions, relationships, composition, time, quality, before/after, 3-D |
+| `src/baba/quality/` | quality checks, dimensions, score, candidate keys |
+| `src/baba/features/` | feature operations (`base.py` holds the registry), advice on choosing columns |
+| `src/baba/expressions.py` | the safe expression language of rules and formulas |
+| `src/baba/results.py` | original against current data |
 | `src/baba/cleaning/` | operation registry (`base.py`), operations, plans, recommendations, executor |
-| `src/baba/history/`, `validation/`, `reporting/` | audit trail, validation, HTML report |
+| `src/baba/history/`, `validation/`, `reporting/` | audit trail, validation checks and rules, HTML report (one function per section in `sections.py`) |
 | `src/baba/gui/` | PySide6 front-end; presentation only |
 | `src/baba/theme.py` | design tokens: the official palette and every colour used by the GUI stylesheet, the charts and the HTML report |
-| `src/baba/assets/`, `src/baba/_brand.py` | packaged official logo and icon (SVG + PNG), the Falcon Informatics logo and the tagline, shared by the GUI and the HTML report |
+| `src/baba/assets/`, `src/baba/_brand.py` | packaged official logo and icon (SVG + PNG), the Falcon Informatics logo and the tagline, used by the GUI |
 | `src/baba/_about.py` | product, company, author and licence details shown on the About page |
 | `src/baba/gui/titlebar.py` | the custom Windows title bar (native resizing, snapping and window controls are kept) |
 | `src/baba/gui/resources/` | Qt stylesheet template (`style.qss`, filled from `baba.theme`) and small UI icons |
@@ -55,11 +59,19 @@ def my_op(df: pd.DataFrame, columns: list[str], x: int = 1) -> OperationOutcome:
 
 It must not modify `df`, must return an `OperationOutcome` with accurate affected counts, and becomes available to plans, the GUI "Add operation" dialog and the history automatically. Anything that can change interpretation of data must be `APPROVAL`.
 
+### Adding a feature operation, a rule or a chart
+
+* A feature operation is registered with `@feature` in `features/operations.py`. It returns new columns only, and everything it learns from the data goes into `fitted`, so that a pipeline can repeat it.
+* A validation rule is registered with `@_rule` in `validation/rules.py` and returns the number of checked records, a mask of violations and a message.
+* A chart is a function in `charts/` that returns a `Figure`. Give its marks hover texts with `eda/_hover.py`, sample large data and say so in the chart, and add it to `tests/unit/test_charts.py` (a test fails when one is missing).
+
+All three appear in the desktop application without changes there, except charts, which a page has to ask for with `FigureWidget.load(...)`: it draws in the background.
+
 ## Brand and theme
 
 * The tagline is `Make Data Trustworthy.`, defined once in `src/baba/_brand.py` with its
-  second lines: `Make Data Reliable.` (desktop sidebar and About page) and
-  `Understand. Clean. Analyze.` (HTML report).
+  second line `Make Data Reliable.` (desktop sidebar and About page). Reports carry the
+  user's title and data only: no Baba name, logo or tagline.
 * The palette is deep navy `#012050`, classic blue `#105FB6`, pale sky blue `#B1D6F0`,
   cool light grey `#DFE2E8` and burnt orange `#D14726`, defined once in `src/baba/theme.py`.
   Navy and blue are primary, sky blue, grey and white are secondary, and orange is an accent
@@ -128,8 +140,9 @@ local file resolves the same dependencies as `pip install baba` from PyPI.
 
 ## Releasing
 
-1. Set the version in `src/baba/_version.py` and `LATEST_UPDATE` in `src/baba/_about.py`.
-2. Replace "Not yet released." under the new changelog heading with the publication date.
+1. Set the version in `src/baba/_version.py` and `LATEST_UPDATE` in `src/baba/_about.py`, and
+   update the table of supported versions in `SECURITY.md`.
+2. Write the publication date under the new changelog heading.
 3. Make sure every quality command passes and CI is green on `main`, including the
    minimum-dependencies job. The README images
    load from `https://raw.githubusercontent.com/falconinformatics/baba/main/...`, so
@@ -139,7 +152,7 @@ local file resolves the same dependencies as `pip install baba` from PyPI.
 4. Build from a clean checkout (`rm -rf dist build src/*.egg-info`, then `python -m build`),
    run `twine check --strict dist/*` and the clean-environment checks above.
 5. Tag the release commit on `main` and push the tag, for example
-   `git tag -a v0.8.91 -m "Baba v0.8.91"` then `git push origin v0.8.91`. Pushing a tag that
+   `git tag -a v0.9.1 -m "Baba v0.9.1"` then `git push origin v0.9.1`. Pushing a tag that
    starts with `v` runs the **Publish to PyPI** workflow
    (`.github/workflows/publish.yml`), which publishes automatically with PyPI Trusted
    Publishing (no API token). The workflow checks that the tag equals

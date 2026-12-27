@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -14,6 +15,9 @@ from baba.eda.inference import MIXED, NUMERIC, ColumnTypeInfo, infer_types
 from baba.eda.outliers import detect_outliers
 from baba.eda.overview import duplicate_mask
 from baba.history.operations import FAILED, SUCCESS, OperationRecord
+
+if TYPE_CHECKING:
+    from baba.features.base import FeatureRecord
 
 ERROR, WARNING, INFO = "error", "warning", "info"
 
@@ -90,12 +94,14 @@ def validate_cleaning(
     original_types: dict[str, ColumnTypeInfo] | None = None,
     cleaned_types: dict[str, ColumnTypeInfo] | None = None,
     original_metrics: dict[str, float] | None = None,
+    features: Sequence[FeatureRecord] = (),
 ) -> ValidationReport:
     """Compare ``original`` and ``cleaned`` and check the cleaning history explains every change.
 
     ``original_types``/``cleaned_types`` may pass already inferred column types and
     ``original_metrics`` the :func:`dataset_metrics` of ``original`` (the engine caches
-    both, because the original never changes) to avoid computing them again.
+    both, because the original never changes) to avoid computing them again. ``features``
+    are the applied feature engineering steps, whose new columns are expected.
     """
     done = [r for r in records if r.status == SUCCESS]
     before_types = original_types if original_types is not None else infer_types(original, config)
@@ -156,14 +162,27 @@ def validate_cleaning(
     removed_cols = {c for r in done for c in r.removed_columns}
     lost = set(map(str, original.columns)) - set(map(str, cleaned.columns))
     added = set(map(str, cleaned.columns)) - set(map(str, original.columns))
+    created = {name for record in features for name in record.outputs}
+    unexplained = added - created
+    vanished = created - added - removed_cols
     checks.append(
         ValidationCheck(
             "no_unexpected_column_loss",
-            lost == removed_cols and not added,
+            lost == removed_cols - created and not unexplained and not vanished,
             ERROR,
             f"{len(lost)} column(s) removed ({', '.join(sorted(lost)) or 'none'}); history "
             f"accounts for {len(removed_cols & lost)}."
-            + (f" Unexpected new column(s): {', '.join(sorted(added))}." if added else ""),
+            + (
+                f" {len(added & created)} column(s) added by feature engineering."
+                if created
+                else ""
+            )
+            + (
+                f" Unexpected new column(s): {', '.join(sorted(unexplained))}."
+                if unexplained
+                else ""
+            )
+            + (f" Missing feature column(s): {', '.join(sorted(vanished))}." if vanished else ""),
         )
     )
 

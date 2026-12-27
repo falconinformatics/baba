@@ -109,6 +109,10 @@ def _num(value: Any) -> float | None:
     return None if not np.isfinite(result) else result
 
 
+#: Percentiles reported besides the quartiles.
+PERCENTILE_LEVELS = (1, 5, 10, 90, 95, 99)
+
+
 @dataclass
 class NumericStats:
     count: int
@@ -131,6 +135,10 @@ class NumericStats:
     zeros: int = 0
     negatives: int = 0
     notes: list[str] = field(default_factory=list)
+    #: Coefficient of variation: ``std / |mean|`` (``None`` when the mean is zero).
+    cv: float | None = None
+    #: ``{"p1": ..., "p5": ..., "p10": ..., "p90": ..., "p95": ..., "p99": ...}``
+    percentiles: dict[str, float | None] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -205,6 +213,10 @@ def _fill_numeric(result: NumericStats, values: np.ndarray, n: int, config: BABA
     result.q1, result.q2, result.q3 = _num(q1), _num(q2), _num(q3)
     result.median = result.q2
     result.iqr = _num(q3 - q1)
+    levels = np.percentile(values, PERCENTILE_LEVELS)
+    result.percentiles = {
+        f"p{level}": _num(value) for level, value in zip(PERCENTILE_LEVELS, levels, strict=True)
+    }
     result.zeros = int((values == 0).sum())
     result.negatives = int((values < 0).sum())
 
@@ -227,6 +239,8 @@ def _fill_numeric(result: NumericStats, values: np.ndarray, n: int, config: BABA
         result.std = _num(values.std(ddof=1))
     else:
         result.notes.append(f"Standard deviation needs at least {config.min_obs_std} observations.")
+    if result.std is not None and result.mean:
+        result.cv = _num(result.std / abs(result.mean))
     if constant:
         result.notes.append("Constant column: shape statistics are undefined.")
         return
@@ -248,6 +262,17 @@ class CategoricalStats:
     high_cardinality: bool
     cardinality_ratio: float
     truncated: bool
+    #: Least frequent values: value, count, proportion of non-null.
+    least_values: list[tuple[str, int, float]] = field(default_factory=list)
+    #: Categories below ``BABAConfig.rare_category_ratio`` and the rows they cover.
+    rare_categories: int = 0
+    rare_rows: int = 0
+    #: Share of the present values held by the most frequent category.
+    top_share: float = 0.0
+    #: Count of the most frequent category divided by that of the least frequent one.
+    imbalance: float | None = None
+    #: Shannon entropy divided by its maximum: 1 = equally frequent, 0 = a single value.
+    evenness: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -259,6 +284,14 @@ class CategoricalStats:
             "high_cardinality": self.high_cardinality,
             "cardinality_ratio": self.cardinality_ratio,
             "truncated": self.truncated,
+            "least_values": [
+                {"value": v, "count": c, "proportion": p} for v, c, p in self.least_values
+            ],
+            "rare_categories": self.rare_categories,
+            "rare_rows": self.rare_rows,
+            "top_share": self.top_share,
+            "imbalance": self.imbalance,
+            "evenness": self.evenness,
         }
 
 
@@ -278,6 +311,13 @@ def categorical_statistics(
         for value, count in top.items()
     ]
     ratio = distinct / non_null if non_null else 0.0
+    numbers = counts.to_numpy(dtype=float)
+    shares = numbers / non_null if non_null else numbers
+    rare = shares < config.rare_category_ratio
+    evenness = None
+    if distinct > 1:
+        present = shares[shares > 0]
+        evenness = float(-(present * np.log(present)).sum() / np.log(distinct))
     return CategoricalStats(
         distinct=distinct,
         top_values=top_values,
@@ -286,6 +326,15 @@ def categorical_statistics(
         and ratio >= config.high_cardinality_ratio,
         cardinality_ratio=ratio,
         truncated=distinct > limit,
+        least_values=[
+            (str(value), int(count), float(count) / non_null if non_null else 0.0)
+            for value, count in counts.tail(min(5, max(distinct - 1, 0))).iloc[::-1].items()
+        ],
+        rare_categories=int(rare.sum()),
+        rare_rows=int(numbers[rare].sum()),
+        top_share=float(shares[0]) if distinct else 0.0,
+        imbalance=float(numbers[0] / numbers[-1]) if distinct > 1 and numbers[-1] else None,
+        evenness=evenness,
     )
 
 

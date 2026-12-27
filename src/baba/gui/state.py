@@ -18,6 +18,8 @@ class AppState(QObject):
     data_changed = Signal()
     error = Signal(str)
     message = Signal(str)
+    #: Ask the window to show a page: its class name and what to show there.
+    open_page = Signal(str, dict)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -33,6 +35,10 @@ class AppState(QObject):
         self.engine = engine
         self.dataset_loaded.emit()
         self.data_changed.emit()
+
+    def go(self, page: str, **target: Any) -> None:
+        """Open another page, e.g. ``go("EDAPage", column="age")``."""
+        self.open_page.emit(page, target)
 
     def notify_data_changed(self) -> None:
         self.data_changed.emit()

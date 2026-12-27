@@ -125,11 +125,11 @@ def test_security_policy_exists_and_makes_no_certification_claims() -> None:
 
 
 def test_version_is_consistent_everywhere() -> None:
-    assert __version__ == "0.8.91"
+    assert __version__ == "0.9.1"
     assert re.search(rf"^## {re.escape(__version__)}\b", CHANGELOG, re.MULTILINE)
     first = re.search(r"^## (\S+)", CHANGELOG, re.MULTILINE)
     assert first and first.group(1) == __version__  # newest entry on top
-    for older in ("0.6.9", "0.6.2", "0.6.1"):  # history is kept
+    for older in ("0.8.91", "0.8.9", "0.6.9", "0.6.2", "0.6.1"):  # history is kept
         assert re.search(rf"^## {re.escape(older)}\b", CHANGELOG, re.MULTILINE)
 
 

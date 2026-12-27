@@ -61,7 +61,7 @@ def show(qtbot, win: MainWindow, cls: type) -> object:  # type: ignore[no-untype
 
 def test_startup_and_navigation_guard(window: MainWindow) -> None:
     assert window.page_names()[0] == "Import dataset"
-    assert len(window.pages) == 9  # eight workflow pages + About
+    assert len(window.pages) == 12  # eleven workflow pages + About
     window.nav.setCurrentRow(3)
     assert window.stack.currentWidget() is window.page(HomePage)
     assert not (window.nav.item(1).flags() & Qt.ItemFlag.ItemIsEnabled)
@@ -93,7 +93,7 @@ def test_full_workflow(
     eda = show(qtbot, window, EDAPage)
     assert eda.result is not None and eda.stats_table.model().rowCount() == 9
     eda.column_combo.setCurrentText("city")
-    assert eda.chart_kind.currentText() == "bar"
+    assert eda.chart_kind.currentData() == "bar"
 
     quality = show(qtbot, window, QualityPage)
     assert quality.table.rowCount() == len(window.state.engine.check_quality())
@@ -218,4 +218,4 @@ def test_smoke_entry_point() -> None:
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
-    assert "Baba GUI smoke test OK: 9 pages" in proc.stdout
+    assert "Baba GUI smoke test OK: 12 pages" in proc.stdout

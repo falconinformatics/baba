@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import numpy as np
 import pandas as pd
 from pandas.api import types as ptypes
 
+from baba._numbers import loses_digits, shown_value
 from baba.cleaning.base import (
     APPROVAL,
+    MAX_EXACT_FLOAT_INT,
     OperationOutcome,
+    blank_where,
     check_columns,
     column_outcome,
     register,
@@ -41,6 +45,24 @@ def _handle_failures(col: str, count: int, errors: str, what: str, warnings: lis
     warnings.append(f"{col!r}: {count} value(s) could not be converted and became missing.")
 
 
+def grouped_correctly(text: str, separator: str, decimal: str = ".") -> bool:
+    """Whether ``separator`` stands where a thousands separator can stand.
+
+    "1,234,567" and "12,34,567" are written correctly; "1,5" is not, and dropping its comma
+    would silently turn one and a half into fifteen.
+    """
+    whole, _, fraction = text.partition(decimal)
+    first, *groups = whole.lstrip("+-").split(separator)
+    if not groups:
+        return separator not in fraction
+    return (
+        1 <= len(first) <= 3
+        and all(len(g) in (2, 3) for g in groups[:-1])
+        and len(groups[-1]) == 3
+        and separator not in fraction
+    )
+
+
 def _to_numeric(
     series: pd.Series, thousands_separator: str | None, decimal_separator: str = "."
 ) -> pd.Series:
@@ -51,13 +73,58 @@ def _to_numeric(
         if not isinstance(value, str):
             return value
         text = value.strip()
-        if thousands_separator:
+        if thousands_separator and thousands_separator in text:
+            if not grouped_correctly(text, thousands_separator, decimal_separator):
+                return None  # counted as a value that could not be converted
             text = text.replace(thousands_separator, "")
         if decimal_separator != ".":
             text = text.replace(decimal_separator, ".")
         return text
 
-    return pd.to_numeric(series.astype(object).map(normalise), errors="coerce")
+    texts = series.astype(object).map(normalise)
+    numbers = pd.to_numeric(texts, errors="coerce")
+    if (numbers.abs() >= MAX_EXACT_FLOAT_INT).any():
+        whole = _exact_integers(texts)
+        if whole is not None:
+            return whole
+    if not ptypes.is_float_dtype(numbers.dtype):
+        return numbers
+    # pandas' parser can be off by one unit in the last place; float() never is.
+    exact = [
+        float(text) if isinstance(text, str) and not np.isnan(number) else number
+        for text, number in zip(texts.tolist(), numbers.tolist(), strict=True)
+    ]
+    return pd.Series(exact, index=series.index, dtype=float)
+
+
+def _exact_integers(texts: pd.Series) -> pd.Series | None:
+    """Whole numbers read without passing through a float, which would round large ones.
+    ``None`` when a value is no whole number or does not fit a 64-bit integer."""
+    values: list[Any] = []
+    for value in texts.tolist():
+        if pd.isna(value):
+            values.append(pd.NA)
+        elif (isinstance(value, str) and re.fullmatch(r"[+-]?\d+", value)) or (
+            isinstance(value, (int, np.integer)) and not isinstance(value, bool)
+        ):
+            values.append(int(value))
+        else:
+            return None
+    try:
+        return pd.Series(pd.array(values, dtype="Int64"), index=texts.index)
+    except (OverflowError, TypeError, ValueError):
+        return None
+
+
+def _rounded_values(before: pd.Series, after: pd.Series) -> int:
+    """How many texts have more digits than the float they became."""
+    if not ptypes.is_float_dtype(after.dtype):
+        return 0
+    count = 0
+    for text, number in zip(before.astype(object).tolist(), after.tolist(), strict=True):
+        if isinstance(text, str) and re.fullmatch(r"\s*[+-]?\d+(\.\d*)?\s*", text):
+            count += loses_digits(text.strip(), number)
+    return count
 
 
 def _to_boolean(series: pd.Series) -> pd.Series:
@@ -72,7 +139,7 @@ def _to_boolean(series: pd.Series) -> pd.Series:
             return lookup.get(value.strip().lower(), pd.NA)
         return pd.NA
 
-    converted = series.astype(object).map(lambda v: v if pd.isna(v) else convert(v))
+    converted = series.astype(object).map(lambda v: pd.NA if pd.isna(v) else convert(v))
     return converted.astype("boolean")
 
 
@@ -130,6 +197,17 @@ def convert_type(
             )
             converted = _to_numeric(series, thousands_separator, decimal_separator)
             _handle_failures(col, _failures(series, converted), errors, "numbers", warnings)
+            rounded = _rounded_values(series, converted)
+            if rounded and target == "integer":
+                raise CleaningError(
+                    f"{rounded} value(s) in {col!r} have more digits than a number can store. "
+                    "Keep the column as text."
+                )
+            if rounded:
+                warnings.append(
+                    f"{col!r}: {rounded} value(s) have more digits than a number can store; the "
+                    "nearest number was used. Keep identifiers as text."
+                )
             if target == "integer":
                 present = converted.dropna().to_numpy(dtype=float)
                 if not np.isfinite(present).all():
@@ -149,7 +227,7 @@ def convert_type(
         elif target == "category":
             converted = series.astype("category")
         else:  # string
-            converted = series.astype(object).map(lambda v: v if pd.isna(v) else str(v))
+            converted = series.astype(object).map(lambda v: v if pd.isna(v) else shown_value(v))
         out[col] = converted
     outcome = column_outcome(df, out, cols)
     outcome.warnings.extend(warnings)
@@ -262,7 +340,7 @@ def treat_outliers(
         if action == "clip":
             out[col] = values.where(~mask, values.clip(lower, upper))
         elif action == "set_missing":
-            out[col] = series.where(~mask)
+            out[col] = blank_where(series, mask)
         else:
             remove |= mask
     if action == "remove_rows":

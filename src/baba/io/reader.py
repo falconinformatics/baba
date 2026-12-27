@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 import pandas.api.types as ptypes
 
+from baba._numbers import loses_digits
 from baba.exceptions import (
     BABAError,
     DataLoadError,
@@ -499,34 +500,48 @@ def _infer_csv_types(df: pd.DataFrame, info: SourceInfo) -> pd.DataFrame:
     when the column has gaps. Trailing decimal zeros (``1.10``) and boolean spellings
     (``TRUE``) are recorded in ``info.column_formats`` so exports write them back.
     """
-    kept: list[str] = []
-    unrecoverable: list[str] = []
     out: dict[str, pd.Series] = {}
+    notes: dict[str, list[str]] = {}
     for position, name in enumerate(df.columns):
-        series = df.iloc[:, position]
-        converted, note = _infer_column(series, str(name), info)
-        out[str(name)] = converted
-        if note == "kept":
-            kept.append(str(name))
-        elif note == "zeros":
-            unrecoverable.append(str(name))
+        out[str(name)], note = _infer_column(df.iloc[:, position], str(name), info)
+        notes.setdefault(note, []).append(str(name))
     result = pd.DataFrame(out, index=df.index)
     result.columns = df.columns
-    if kept:
+    _report_notes(notes, info)
+    return result
+
+
+def _report_notes(notes: dict[str, list[str]], info: SourceInfo) -> None:
+    """Say which columns could not be taken over exactly as they were written."""
+
+    def names(note: str) -> str:
+        found = notes[note]
+        return ", ".join(found[:10]) + (", ..." if len(found) > 10 else "")
+
+    if "kept" in notes:
         info.warnings.append(
             "Kept as text so no characters are lost (leading zeros, a leading '+', or "
-            f"integers too large to store exactly as numbers): {', '.join(kept[:10])}"
-            + (", ..." if len(kept) > 10 else "")
-            + ". Convert them on the Cleaning page if they are really numbers."
+            f"integers too large to store exactly as numbers): {names('kept')}"
+            ". Convert them on the Cleaning page if they are really numbers."
         )
-    if unrecoverable:
+    if "zeros" in notes:
         info.warnings.append(
             "Some numbers were written with trailing decimal zeros (for example 1.10) in "
-            f"columns where the number of decimals varies: {', '.join(unrecoverable[:10])}"
-            + (", ..." if len(unrecoverable) > 10 else "")
-            + ". The values are unchanged, but exports write them without those zeros."
+            f"columns where the number of decimals varies: {names('zeros')}"
+            ". The values are unchanged, but exports write them without those zeros."
         )
-    return result
+    if "precision" in notes:
+        info.warnings.append(
+            "Some numbers have more digits than a number can store (about 17): "
+            f"{names('precision')}. The nearest storable value was loaded, and exports write "
+            "that value."
+        )
+    if "exponent" in notes:
+        info.warnings.append(
+            f"Values such as 12E5 were read as numbers in scientific notation: "
+            f"{names('exponent')}. If they are codes, they were changed: store them as text "
+            "in a DataFrame or rewrite them in the file."
+        )
 
 
 def _infer_column(series: pd.Series, name: str, info: SourceInfo) -> tuple[pd.Series, str]:
@@ -538,8 +553,11 @@ def _infer_column(series: pd.Series, name: str, info: SourceInfo) -> tuple[pd.Se
     if len(distinct) <= 6 and set(distinct) <= _TRUE_TOKENS | _FALSE_TOKENS:
         return _as_boolean(series, stripped, name, info), ""
     numbers = pd.to_numeric(stripped, errors="coerce")
-    if numbers.isna().any():
-        return series, ""  # not every value is a number: a text column
+    unread = stripped[numbers.isna()]
+    if len(unread):  # not every value is a number: a text column
+        # (pandas 2 does not read 1e400 at all, pandas 3 reads it as infinity)
+        overflow = bool(unread.str.fullmatch(r"[+-]?(?:\d+\.?\d*|\.\d+)[eE]\+?\d+").all())
+        return series, "kept" if overflow else ""
     if (stripped.str.match(r"[+-]?0\d") | stripped.str.startswith("+")).any():
         return series, "kept"
     integer_text = not stripped.str.contains(r"[.eEiInN]", regex=True).any()
@@ -551,6 +569,8 @@ def _infer_column(series: pd.Series, name: str, info: SourceInfo) -> tuple[pd.Se
         if has_gaps:
             info.column_formats[name] = {"kind": "integer"}
         return _place(numbers, series.index), ""
+    if bool((np.isinf(numbers) & stripped.str.contains(r"\d", regex=True)).any()):
+        return series, "kept"  # written as a number, but larger than any float
     note = ""
     plain = stripped.str.fullmatch(_PLAIN_NUMBER)
     if plain.all():
@@ -562,7 +582,33 @@ def _infer_column(series: pd.Series, name: str, info: SourceInfo) -> tuple[pd.Se
                 info.column_formats[name] = {"kind": "decimal", "places": int(places.iloc[0])}
             else:
                 note = "zeros"
-    return _place(numbers.astype(float), series.index), note
+    floats = _exact_floats(stripped, numbers)
+    if _loses_digits(stripped, floats):
+        note = "precision"
+    elif stripped.str.fullmatch(r"\d+[eE]\d+").any():
+        note = "exponent"
+    return _place(floats, series.index), note
+
+
+def _loses_digits(texts: pd.Series, floats: pd.Series) -> bool:
+    """Whether any number is written with more digits than its float can hold."""
+    long = (texts.str.len() > 15).to_numpy(dtype=bool)
+    pairs = zip(texts[long].tolist(), floats[long].tolist(), strict=True)
+    return any(loses_digits(text, value) for text, value in pairs)
+
+
+def _exact_floats(texts: pd.Series, numbers: pd.Series) -> pd.Series:
+    """The float nearest to each number as written.
+
+    ``pd.to_numeric`` parses decimals with a fast routine that can be off by one unit in
+    the last place, so ``0.16757427151615736`` was loaded as ``0.1675742715161573`` and an
+    export wrote a different number. Python's own conversion always rounds correctly.
+    """
+    try:
+        values = np.array([float(t) for t in texts.tolist()], dtype=float)
+    except ValueError:  # a form only pandas understands: keep its result
+        return numbers.astype(float)
+    return pd.Series(values, index=texts.index)
 
 
 def _place(values: pd.Series, index: pd.Index) -> pd.Series:
@@ -733,6 +779,12 @@ def read_excel(
         raw_header: list[Any] = []
         for row in worksheet.iter_rows(min_row=1, max_row=1, values_only=True):
             raw_header = list(row)
+        zero_padded = {
+            cell.column - 1
+            for row in worksheet.iter_rows(min_row=2, max_row=_FORMAT_ROWS + 1)
+            for cell in row
+            if isinstance(cell.value, (int, float)) and _ZERO_PADDED.fullmatch(cell.number_format)
+        }
     finally:
         workbook.close()
     info.sheet_name = sheet_name
@@ -745,6 +797,9 @@ def read_excel(
             na_values=list(na_values) if na_values is not None else None,
             keep_default_na=keep_default_na,
             nrows=nrows,
+            # The cells as stored: pandas would otherwise turn text cells such as "00123"
+            # or "+44123" into the numbers 123 and 44123.
+            dtype=object,
         )
     except BABAError:
         raise
@@ -766,10 +821,60 @@ def read_excel(
     df.columns = pd.Index(names)
     info.warnings.extend(name_warnings)
     _ensure_not_empty(df, f"{file_path.name} [{sheet_name}]")
+    df = _infer_excel_types(df, info)
+    if zero_padded:
+        shown = [n for i, n in enumerate(df.columns) if i in zero_padded]
+        info.warnings.append(
+            "Excel shows these numbers with leading zeros, but the file stores them without: "
+            f"{', '.join(map(str, shown))}. They were loaded as plain numbers; use 'Clean "
+            "identifiers' with a width to write the zeros."
+        )
     _record_integer_columns(df, info)
-    if df.isna().any().any():
+    if df.isna().any().any() and _has_formulas(file_path):
         _check_uncached_formulas(file_path, sheet_name, df, info)
     return df, info
+
+
+#: Rows examined for a number format that adds leading zeros, such as ``00000``.
+_FORMAT_ROWS = 100
+_ZERO_PADDED = re.compile(r"0{2,}")
+
+
+def _infer_excel_types(df: pd.DataFrame, info: SourceInfo) -> pd.DataFrame:
+    """Give every column the type of its cells, without changing what a cell holds.
+
+    Numbers, dates and booleans keep the type Excel stores. Text cells follow the rules of
+    a CSV file: they become numbers only where nothing is lost. A column that mixes text
+    that is no plain number with other types keeps every cell as it is.
+    """
+    out: dict[str, pd.Series] = {}
+    notes: dict[str, list[str]] = {}
+    for position, column in enumerate(df.columns):
+        name, series = str(column), df.iloc[:, position]
+        present = series.dropna()
+        is_text = present.map(lambda v: isinstance(v, str)).astype(bool)
+        note = ""
+        if not is_text.any():
+            series = series.infer_objects()
+        elif is_text.all():
+            series, note = _infer_column(series, name, info)
+        elif present[~is_text].map(_is_plain_number).all():
+            # numbers of which some are stored as text
+            scratch = SourceInfo(source_type="excel")
+            numbers, note = _infer_column(present[is_text], name, scratch)
+            if ptypes.is_numeric_dtype(numbers.dtype) and not ptypes.is_bool_dtype(numbers.dtype):
+                merged = pd.concat([present[~is_text].infer_objects(), numbers])
+                series = merged.reindex(series.index)
+        out[name] = series.infer_objects()
+        notes.setdefault(note, []).append(name)
+    result = pd.DataFrame(out, index=df.index)
+    result.columns = df.columns
+    _report_notes(notes, info)
+    return result
+
+
+def _is_plain_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def _record_integer_columns(df: pd.DataFrame, info: SourceInfo) -> None:
@@ -784,6 +889,30 @@ def _record_integer_columns(df: pd.DataFrame, info: SourceInfo) -> None:
             whole = bool(np.isfinite(values).all()) and bool((values == np.floor(values)).all())
             if whole and bool((values.abs() < MAX_EXACT_FLOAT_INT).all()):
                 info.column_formats[str(name)] = {"kind": "integer"}
+
+
+_FORMULA_TAG = re.compile(rb"<(?:\w+:)?f[ />]")
+
+
+def _has_formulas(file_path: Path) -> bool:
+    """Whether any worksheet of the workbook contains a formula cell.
+
+    A plain search of the stored XML, far quicker than reading every cell again.
+    """
+    try:
+        with zipfile.ZipFile(file_path) as archive:
+            for name in archive.namelist():
+                if not name.startswith("xl/worksheets/") or not name.endswith(".xml"):
+                    continue
+                with archive.open(name) as part:
+                    tail = b""
+                    while chunk := part.read(1 << 20):
+                        if _FORMULA_TAG.search(tail + chunk):
+                            return True
+                        tail = chunk[-16:]
+    except (OSError, zipfile.BadZipFile, NotImplementedError, RuntimeError):
+        return True  # cannot tell: let the full check decide
+    return False
 
 
 def _check_uncached_formulas(

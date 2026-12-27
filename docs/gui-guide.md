@@ -28,46 +28,87 @@ The sidebar lists the pages in the order of a typical session. Long tasks run in
 
 | Page | What you do there |
 |---|---|
-| **Import** | Click **Browse file…** to choose a file, then **Process** to import it (or drag a file onto the page to import it at once), choose the CSV encoding and delimiter, or pick an Excel worksheet. The file details and any import notes are shown after loading. |
-| **Overview** | Summary tiles (rows, columns, completeness, duplicates, memory) and charts of type composition and missing values. |
-| **Explorer** | A paged, searchable table of the working data, with column visibility, types and shaded missing values. |
-| **Analyze** | Exploratory data analysis: statistics, column detail with charts, missing values, correlation heatmaps, scatter plots and outliers. |
-| **Quality** | Findings ranked by severity, with affected counts, the recommended correction and whether it needs approval. |
-| **Cleaning** | Safe operations are pre-selected; operations that can change meaning are listed separately and run only when you approve them. Edit parameters, add operations, run, or reset to the data as loaded. |
-| **Validation** | Before/after metrics, the validation checks, type changes, warnings and the cleaning history. |
-| **Export** | Save the cleaned data (CSV or XLSX), the cleaning log, the HTML report, or everything to one folder. |
+| **Import** | Click **Browse file…** to choose a file, then **Process** to import it (or drag a file onto the page to import it at once). For a CSV file choose the encoding, delimiter and header row, or pick an Excel worksheet. The file details, any import notes and the first 100 rows are shown after loading. Loading another file asks first when the current data has been changed. |
+| **Overview** | Size, completeness, quality score, column types, duplicates and memory use, with charts of the column types, the share of complete and unique data, missing values and column quality. Click a chart to open the page that explains it. |
+| **Explorer** | A paged table of the working data. Search, filter by column (every filter has its own × to remove it), sort by clicking a column header, hide columns, copy cells or rows (right-click for the menu), and open a profile of a column with its value counts. Missing values are shaded. Nothing here changes the data. |
+| **Analyze** | From single columns to relations: statistics, column detail (histogram, density, box plot, violin, cumulative distribution, Q-Q plot, bars, treemap), missing values, outliers, Pearson, Spearman and Kendall correlation, scatter and bubble charts, comparisons between groups (including a spider chart), trends over time and 3-D charts. Identifier columns are left out of the correlation unless you tick **Include identifiers**. |
+| **Quality Inspection** | Findings by severity and quality dimension, with the recommended correction, whether it needs approval, and the records concerned. A quality score that shows how it is calculated, charts, and columns that can serve as a key. |
+| **Cleaning** | Safe operations are pre-selected; operations that can change meaning are listed separately and run only when you approve them. The steps are listed in the order in which they run: text and placeholders, types, duplicates, outliers, missing values. Preview the effect, change or remove the selected operation with **Edit…**, add operations, run, take back the last step, or reset to the data as loaded. Plans can be saved and loaded; a loaded plan waits for your approval again. |
+| **Quality Assurance & Validation** | Your own rules (ranges, allowed values, patterns, uniqueness, conditions between columns, references to another file, …), each with a pass, warning or failure and the records that violate it. Also before/after metrics, resolved and remaining findings, integrity checks, type changes and the cleaning history. |
+| **Feature Engineering** | Derive new columns (scaling, transformations, binning, encoding, date and text features, formulas, group statistics). Every step is previewed, only adds columns, warns about possible target leakage, can be undone and can be saved as a pipeline. See [Feature engineering](feature-engineering.md). |
+| **Results** | The data as loaded compared with the current data: status, key figures, observations, charts, findings (resolved, remaining, new), columns and all steps. |
+| **Report** | Choose the sections, title and notes, check the preview, and save the report as HTML or PDF (with page numbers). The report carries your title and data, not the Baba name. |
+| **Export** | Save the current data (CSV or XLSX), the report, the cleaning log, the validation report or the feature log, or write the complete project to one folder. Existing files are replaced only after you confirm. |
 | **About** | Version, release dates, company, authors and licence. |
+
+Pages that need data are available after a file has been loaded. When the window is small, a page scrolls.
+
+### Charts
+
+Point at a bar, point or cell to read its value. Right-click a chart to copy it or save it as an image. 3-D charts are rotated by dragging and zoomed with the mouse wheel; **Reset view** returns to the first view. Spider charts are used where several measures belong together: the quality dimensions (the centre is not zero; the rings carry their values), groups compared over several columns (average percentile rank, so different units can be compared; the dashed ring is the middle of all rows) and records per weekday, month or hour. Charts of large datasets draw a random sample (always the same one) and say so in the chart; statistics always use every record. In charts of single values, scatter charts and 3-D charts, a few values extremely far from all others (at most 1 in 100, more than six interquartile ranges outside the quartiles) are not drawn, because they would squeeze everything else into one corner; the chart says how many and which. Box plots and the outlier table always show them.
 
 ## Screenshots
 
-Captured from BABA 0.8.91 on Windows, using the synthetic customer data from the [`examples`](../examples) folder.
+Captured from BABA 0.9.1 on Windows, using the synthetic customer data from the [`examples`](../examples) folder.
 
 ![The Import page after opening a CSV file](images/baba-main.png)
 
-*Import: the loaded file with its details.*
+*Import: the loaded file with its details and first rows.*
 
 ![The Overview page with dataset metrics and charts](images/baba-overview.png)
 
 *Overview: size, column types, completeness, duplicates and missing values.*
 
-![The Explorer page showing a paged table with shaded missing values](images/baba-data-preview.png)
+![The Explorer page showing a paged table with filters and shaded missing values](images/baba-data-preview.png)
 
-*Explorer: a paged, searchable table with missing values shaded.*
+*Explorer: search, filters, sorting and column visibility.*
 
 ![The Analyze page showing a histogram of a numeric column with its statistics](images/baba-visualization.png)
 
 *Analyze: column detail with statistics and a histogram.*
 
-![The Quality page listing findings by severity](images/baba-quality.png)
+![The Analyze page comparing groups in a spider chart](images/baba-spider.png)
 
-*Quality: findings by severity with the recommended correction.*
+*Analyze: groups compared over several columns in a spider chart.*
+
+![The Analyze page showing a 3-D scatter plot of three numeric columns](images/baba-3d.png)
+
+*Analyze: three columns in a rotatable 3-D chart. The placeholder age of -999 is named above the chart instead of being drawn.*
+
+![The Quality Inspection page listing findings by severity](images/baba-quality.png)
+
+*Quality Inspection: findings with the recommended correction.*
+
+![The quality score by dimension with the table of counts behind it](images/baba-quality-score.png)
+
+*Quality Inspection: the score and the counts it is calculated from.*
 
 ![The Cleaning page with safe operations and operations that need approval](images/baba-cleaning.png)
 
 *Cleaning: safe operations pre-selected, everything else waiting for approval.*
 
-![The Validation page with before and after metrics and the validation checks](images/baba-validation.png)
+![The Quality Assurance and Validation page with five rules, one of which fails](images/baba-validation.png)
 
-*Validation: before/after metrics and checks after cleaning.*
+*Quality Assurance & Validation: rules checked against the cleaned data.*
+
+![The Feature Engineering page previewing the logarithm of a column](images/baba-features.png)
+
+*Feature Engineering: a new column is previewed before it is added.*
+
+![The Results page comparing the original with the current data](images/baba-results.png)
+
+*Results: what changed, and what remains.*
+
+![The Report page with the section list and a preview](images/baba-report.png)
+
+*Report: choose the sections and check the preview.*
+
+![The Export page with single exports and the complete project](images/baba-export.png)
+
+*Export: single files or the complete project.*
+
+![The About page](images/baba-about.png)
+
+*About: version, company, authors and licence.*
 
 On Windows the application draws its own title bar while keeping native resizing, snapping and window controls.

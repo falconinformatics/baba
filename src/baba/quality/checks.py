@@ -30,6 +30,8 @@ from baba.eda.inference import (
 )
 from baba.eda.overview import duplicate_mask
 from baba.eda.profiling import DatasetProfile, profile_dataset
+from baba.quality.dimensions import dimension_of
+from baba.quality.extended import EXTENDED_CHECKS
 
 HIGH, MEDIUM, LOW, INFO = "high", "medium", "low", "info"
 SEVERITY_ORDER = {HIGH: 0, MEDIUM: 1, LOW: 2, INFO: 3}
@@ -61,6 +63,21 @@ PLACEHOLDER_TOKENS = frozenset(
     }
 )
 NUMERIC_SENTINELS = (-999999, -99999, -9999, -999, 999, 9999, 99999, 999999)
+#: Findings about whole columns: they count columns, not values or records.
+COLUMN_FINDINGS = frozenset(
+    {
+        "empty_columns",
+        "constant_columns",
+        "single_value_with_missing",
+        "potential_identifiers",
+        "high_cardinality",
+        "duplicate_columns",
+    }
+)
+#: What a finding counts, when that is not a value or a record.
+UNITS = {check: ("column", "columns") for check in COLUMN_FINDINGS} | {
+    "highly_correlated": ("pair", "pairs")
+}
 _INVISIBLE_RE = ANY_INVISIBLE_RE
 _NON_WORD_RE = re.compile(r"[\W_]+")
 
@@ -80,10 +97,30 @@ class QualityIssue:
     params: dict[str, Any] = field(default_factory=dict)
     safe_to_automate: bool = False
     issue_id: str = ""
+    #: Affected values per column, for a finding that covers several columns.
+    column_counts: dict[str, int] = field(default_factory=dict)
 
     @property
     def requires_approval(self) -> bool:
         return self.operation is not None and not self.safe_to_automate
+
+    @property
+    def dimension(self) -> str:
+        """The quality dimension the finding belongs to, such as ``Completeness``."""
+        return dimension_of(self.check)
+
+    @property
+    def affected_text(self) -> str:
+        """The affected count with its unit where that is not a value or a record."""
+        one, many = UNITS.get(self.check, ("", ""))
+        unit = one if self.affected_count == 1 else many
+        return f"{self.affected_count:,} {unit}".rstrip()
+
+    def count_for(self, column: str) -> int:
+        """How much of the finding is in ``column`` (all of it, unless it was split up)."""
+        if self.check in COLUMN_FINDINGS:
+            return 1
+        return self.column_counts.get(column, self.affected_count)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -99,6 +136,7 @@ class QualityIssue:
             "params": dict(self.params),
             "safe_to_automate": self.safe_to_automate,
             "requires_approval": self.requires_approval,
+            "dimension": self.dimension,
         }
 
 
@@ -121,6 +159,13 @@ class QualityReport:
     def severity_counts(self) -> dict[str, int]:
         return {s: len(self.by_severity(s)) for s in SEVERITY_ORDER}
 
+    def by_dimension(self) -> dict[str, list[QualityIssue]]:
+        """Findings grouped by quality dimension."""
+        groups: dict[str, list[QualityIssue]] = {}
+        for issue in self.issues:
+            groups.setdefault(issue.dimension, []).append(issue)
+        return groups
+
     def to_frame(self) -> pd.DataFrame:
         columns = [
             "issue_id",
@@ -133,6 +178,7 @@ class QualityReport:
             "operation",
             "safe_to_automate",
             "requires_approval",
+            "dimension",
         ]
         records = []
         for issue in self.issues:
@@ -278,46 +324,45 @@ def _text_columns(ctx: CheckContext) -> list[tuple[str, pd.Series]]:
 
 def check_whitespace(ctx: CheckContext) -> list[QualityIssue]:
     issues: list[QualityIssue] = []
-    only_cols: list[str] = []
-    only_count = 0
-    pad_cols: list[str] = []
-    pad_count = 0
+    only: dict[str, int] = {}
+    pad: dict[str, int] = {}
     for name, texts in _text_columns(ctx):
         if texts.empty:
             continue
         stripped = texts.str.strip()
         blank = stripped == ""
         if blank.any():
-            only_cols.append(name)
-            only_count += int(blank.sum())
+            only[name] = int(blank.sum())
         padded = (~blank) & (stripped != texts)
         if padded.any():
-            pad_cols.append(name)
-            pad_count += int(padded.sum())
-    if only_cols:
+            pad[name] = int(padded.sum())
+    only_count, pad_count = sum(only.values()), sum(pad.values())
+    if only:
         issues.append(
             QualityIssue(
                 check="whitespace_only",
                 title="Whitespace-only values",
                 description=f"{only_count} value(s) consist only of spaces/tabs; they are "
                 "effectively missing but are not counted as missing.",
-                columns=only_cols,
+                columns=list(only),
                 affected_count=only_count,
+                column_counts=only,
                 severity=MEDIUM,
                 recommendation="Convert whitespace-only strings to missing values.",
                 operation="whitespace_to_missing",
                 safe_to_automate=True,
             )
         )
-    if pad_cols:
+    if pad:
         issues.append(
             QualityIssue(
                 check="leading_trailing_whitespace",
                 title="Leading or trailing whitespace",
                 description=f"{pad_count} value(s) have leading or trailing whitespace, which "
                 "makes equal values look different.",
-                columns=pad_cols,
+                columns=list(pad),
                 affected_count=pad_count,
+                column_counts=pad,
                 severity=LOW,
                 recommendation="Trim leading and trailing whitespace.",
                 operation="trim_whitespace",
@@ -328,19 +373,20 @@ def check_whitespace(ctx: CheckContext) -> list[QualityIssue]:
 
 
 def check_invisible_characters(ctx: CheckContext) -> list[QualityIssue]:
-    cols: list[str] = []
-    count = 0
+    counts: dict[str, int] = {}
     for name, texts in _text_columns(ctx):
         hits = texts.str.contains(_INVISIBLE_RE, regex=True)
         if hits.any():
             # Confirm each candidate: joiners and flag tags inside emoji are kept, so
             # they are not findings (the check and the cleaning step must agree).
-            hits[hits] = texts[hits].map(has_invisible).astype(bool)
+            mask = hits.to_numpy(dtype=bool, copy=True)
+            mask[mask] = texts[mask].map(has_invisible).to_numpy(dtype=bool)
+            hits = pd.Series(mask, index=texts.index)
         if hits.any():
-            cols.append(name)
-            count += int(hits.sum())
-    if not cols:
+            counts[name] = int(hits.sum())
+    if not counts:
         return []
+    count = sum(counts.values())
     return [
         QualityIssue(
             check="invisible_characters",
@@ -348,8 +394,9 @@ def check_invisible_characters(ctx: CheckContext) -> list[QualityIssue]:
             description=f"{count} value(s) contain zero-width or other invisible characters, "
             "control characters or special spaces (such as non-breaking spaces), which look "
             "identical to normal text but compare differently.",
-            columns=cols,
+            columns=list(counts),
             affected_count=count,
+            column_counts=counts,
             severity=LOW,
             recommendation="Remove invisible and control characters and replace special "
             "spaces with normal spaces.",
@@ -387,6 +434,8 @@ def _dominant_mapping(
         for raw, count in members:
             if raw.strip() != dominant:
                 mapping[raw] = dominant
+                # the safe clean trims the spaces first; the trimmed form needs mapping too
+                mapping.setdefault(raw.strip(), dominant)
                 changed += count
     return mapping, variant_groups, changed
 
@@ -485,7 +534,9 @@ def check_mixed_types(ctx: CheckContext) -> list[QualityIssue]:
                     title="Mixed data types",
                     description=f"Column '{name}' mixes Python value types ({kinds}).",
                     columns=[name],
-                    affected_count=int(min(info.value_types.values())),
+                    affected_count=int(
+                        sum(info.value_types.values()) - max(info.value_types.values())
+                    ),
                     severity=MEDIUM,
                     recommendation="Decide on one type for the column. Converting to text "
                     "keeps every value; converting to numbers turns non-numbers into missing.",
@@ -830,11 +881,16 @@ def _numeric_sentinels(values: pd.Series) -> list[float]:
 
 
 def check_high_cardinality(ctx: CheckContext) -> list[QualityIssue]:
-    _, profile, _, _ = ctx
+    _, profile, types, _ = ctx
     cols = [
         p.name
         for p in profile
-        if p.categorical and p.categorical.high_cardinality and not p.is_potential_identifier
+        if p.categorical
+        and p.categorical.high_cardinality
+        and not p.is_potential_identifier
+        # dates and numbers written as text are reported as such, not as free text
+        and types[p.name].date_info is None
+        and not types[p.name].numeric_as_text
     ]
     if not cols:
         return []
@@ -868,6 +924,7 @@ ALL_CHECKS: tuple[Callable[[CheckContext], list[QualityIssue]], ...] = (
     check_missingness,
     check_suspicious_values,
     check_high_cardinality,
+    *EXTENDED_CHECKS,
 )
 
 

@@ -23,8 +23,10 @@ def test_pearson_and_spearman(numeric_df: pd.DataFrame) -> None:
     spearman = correlation_analysis(numeric_df, "spearman")
     expected = numeric_df["x"].rank().corr(numeric_df["y"].rank())
     assert spearman.matrix.loc["x", "y"] == pytest.approx(expected)
+    kendall = correlation_analysis(numeric_df, "kendall")
+    assert kendall.matrix.loc["x", "y"] > 0.9
     with pytest.raises(ValueError):
-        correlation_analysis(numeric_df, "kendall")  # type: ignore[arg-type]
+        correlation_analysis(numeric_df, "tau")  # type: ignore[arg-type]
 
 
 def test_correlation_handles_inf_and_too_few() -> None:

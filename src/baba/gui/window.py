@@ -9,6 +9,7 @@ from PySide6.QtCore import (
     QByteArray,
     QEvent,
     QObject,
+    QRect,
     QRectF,
     QSize,
     Qt,
@@ -17,6 +18,7 @@ from PySide6.QtGui import (
     QCloseEvent,
     QFont,
     QFontDatabase,
+    QFontMetrics,
     QIcon,
     QImage,
     QPainter,
@@ -34,6 +36,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QProgressBar,
+    QScrollArea,
     QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
@@ -59,14 +62,25 @@ from baba.gui.widgets.brand import png_pixmap, svg_pixmap
 from baba.theme import FONT_STACK, TOKENS, qss_tokens
 
 RESOURCES = "baba.gui.resources"
+#: Point size of ordinary text (the same as in style.qss).
+BASE_POINTS = 9.5
 #: Sidebar icon glyph size (logical pixels) and the gap between the glyph and the label.
-NAV_GLYPH = 22
+NAV_GLYPH = 20
 NAV_GAP = 12
 #: Height range of a sidebar row; rows grow within it to fill the sidebar.
-NAV_ROW_MIN = 40
-NAV_ROW_MAX = 64
+NAV_ROW_MIN = 28
+NAV_ROW_MAX = 46
+#: From this row height on, a two-line label gets extra space.
+NAV_ROW_ROOMY = 40
 #: Width of the logo in the sidebar's logo box (logical pixels).
-BRAND_LOGO_WIDTH = 150
+BRAND_LOGO_WIDTH = 128
+#: Point sizes for sidebar labels: the largest at which a label fits its row is used, so
+#: only a long label in a low window gets smaller text.
+NAV_FONT_SIZES = (11.5, 11.0, 10.5, 10.0, 9.5, 9.0)
+#: Width of the sidebar: the longest label fits on one line.
+SIDEBAR_WIDTH = 288
+#: Horizontal space of a row that is not text: margins, padding, icon (see style.qss).
+NAV_ROW_CHROME = 2 * (4 + 8) + NAV_GLYPH + NAV_GAP + 14
 NAV_ICON_SIZE = QSize(NAV_GLYPH + NAV_GAP, NAV_GLYPH)
 #: Glyph colour per icon state, matching the sidebar label colours in style.qss.
 NAV_ICON_TOKENS = (
@@ -151,9 +165,8 @@ def pick_font_family() -> str | None:
 
 def apply_style(app: QApplication) -> None:
     family = pick_font_family()
-    font = QFont(family, 10) if family else QFont(app.font())
-    if not family:
-        font.setPointSize(10)
+    font = QFont(family) if family else QFont(app.font())
+    font.setPointSizeF(BASE_POINTS)
     font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
     app.setFont(font)
     app.setStyleSheet(stylesheet())
@@ -166,6 +179,27 @@ def window_title() -> str:
     The tagline is in the sidebar's logo box and the version below it.
     """
     return f"{TITLE_NAME} - {COMPANY_NAME}"
+
+
+class PageStack(QStackedWidget):
+    """The pages; its size limits are those of the page on display, not of the largest one."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.currentChanged.connect(lambda _index: self.updateGeometry())
+
+    def sizeHint(self) -> QSize:
+        page = self.currentWidget()
+        return page.sizeHint() if page is not None else super().sizeHint()
+
+    def minimumSizeHint(self) -> QSize:
+        page = self.currentWidget()
+        return page.minimumSizeHint() if page is not None else super().minimumSizeHint()
+
+    def heightForWidth(self, _width: int) -> int:
+        """Not used: a tab widget answers with the height its largest tab would like, and the
+        page would scroll although everything fits."""
+        return -1
 
 
 class MainWindow(QMainWindow):
@@ -208,13 +242,14 @@ class MainWindow(QMainWindow):
         sidebar = QWidget()
         sidebar.setObjectName("sidebar")
         sidebar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        sidebar.setFixedWidth(248)
+        sidebar.setFixedWidth(SIDEBAR_WIDTH)
         side = QVBoxLayout(sidebar)
-        side.setContentsMargins(16, 14, 16, 14)
+        side.setContentsMargins(4, 14, 4, 12)
         side.setSpacing(0)
         # The logo (same artwork, repainted white) and tagline sit directly on the navy sidebar.
         brand_box = QWidget()
         brand_box.setObjectName("brandBox")
+        brand_box.setMaximumWidth(SIDEBAR_WIDTH - 32)
         # Only as wide as its content (logo and tagline), centred.
         brand_box.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         brand_layout = QVBoxLayout(brand_box)
@@ -241,6 +276,8 @@ class MainWindow(QMainWindow):
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav.setAccessibleName("Navigation")
         self.nav.setIconSize(NAV_ICON_SIZE)
+        self.nav.setWordWrap(True)  # a long label takes two lines
+        self.nav.setTextElideMode(Qt.TextElideMode.ElideRight)
         # Rows grow with the window so the list fills the sidebar (see _fit_nav_rows).
         self.nav.viewport().installEventFilter(self)
         side.addWidget(self.nav, 1)
@@ -251,16 +288,26 @@ class MainWindow(QMainWindow):
         rule = QFrame()
         rule.setObjectName("sidebarRule")
         rule.setFixedHeight(1)
-        side.addWidget(rule)
+        rule_row = QHBoxLayout()
+        rule_row.setContentsMargins(10, 0, 10, 0)
+        rule_row.addWidget(rule)
+        side.addLayout(rule_row)
         side.addSpacing(10)
         footer = QLabel(f"v{version()}  ·  Falcon Informatics")
         footer.setObjectName("sidebarFooter")
         footer.setAlignment(Qt.AlignmentFlag.AlignCenter)
         side.addWidget(footer)
-        self.stack = QStackedWidget()
+        self.stack = PageStack()
         self.stack.setObjectName("pages")
+        # In a small window a page scrolls instead of being squeezed until its controls overlap
+        self.page_scroll = QScrollArea()
+        self.page_scroll.setObjectName("pageScroll")
+        self.page_scroll.setWidgetResizable(True)
+        self.page_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.page_scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.page_scroll.setWidget(self.stack)
         layout.addWidget(sidebar)
-        layout.addWidget(self.stack, 1)
+        layout.addWidget(self.page_scroll, 1)
         self.setCentralWidget(central)
 
         self.pages: list[Page] = []
@@ -290,6 +337,7 @@ class MainWindow(QMainWindow):
 
         self.state.tasks.busy_changed.connect(self._busy)
         self.state.error.connect(self._error)
+        self.state.open_page.connect(self._open_page)
         self.state.message.connect(lambda m: self.statusBar().showMessage(m, 8000))
         self.state.dataset_loaded.connect(self._update_nav)
         self.state.data_changed.connect(self._data_changed)
@@ -313,10 +361,40 @@ class MainWindow(QMainWindow):
         viewport = self.nav.viewport()
         row = max(NAV_ROW_MIN, min(NAV_ROW_MAX, viewport.height() // count))
         size = QSize(viewport.width(), row)
-        for index in range(count):
-            item = self.nav.item(index)
-            if item.sizeHint() != size:
-                item.setSizeHint(size)
+        items = [self.nav.item(index) for index in range(count)]
+        # A label that needs two lines gets the height for them; the others share the rest.
+        heights = [self._fit_nav_font(item, size) for item in items]
+        tall = [height for height in heights if height > row]
+        if tall and len(tall) < count:
+            shared = (viewport.height() - sum(tall)) // (count - len(tall))
+            row = max(NAV_ROW_MIN, min(row, shared))
+        for item, height in zip(items, heights, strict=True):
+            wanted = QSize(viewport.width(), max(row, height) if height > size.height() else row)
+            if item.sizeHint() != wanted:
+                item.setSizeHint(wanted)
+
+    def _fit_nav_font(self, item: QListWidgetItem, size: QSize) -> int:
+        """Use the largest text at which the label fits its row, on at most two lines, and
+        return the height the row needs for it."""
+        self.nav.ensurePolished()
+        width, height = size.width() - NAV_ROW_CHROME, size.height() - 6
+        font = QFont(self.nav.font())
+        for points in NAV_FONT_SIZES:
+            font.setPointSizeF(points)
+            bold = QFont(font)
+            bold.setWeight(QFont.Weight.DemiBold)  # the selected row is bold
+            metrics = QFontMetrics(bold)
+            needed = metrics.boundingRect(
+                QRect(0, 0, width, 1000), int(Qt.TextFlag.TextWordWrap), item.text()
+            )
+            if needed.width() <= width and needed.height() <= min(height, 2 * metrics.height()):
+                break
+        if item.font().pointSizeF() != font.pointSizeF():
+            item.setFont(font)
+        used = min(needed.height(), 2 * metrics.height())
+        # two lines get air above and below them inside the highlight, if the window has room
+        roomy = size.height() >= NAV_ROW_ROOMY and used > metrics.height()
+        return used + (18 if roomy else 6)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
@@ -369,7 +447,22 @@ class MainWindow(QMainWindow):
             self.nav.setCurrentRow(0)
             return
         self.stack.setCurrentWidget(page)
+        for bar in (self.page_scroll.verticalScrollBar(), self.page_scroll.horizontalScrollBar()):
+            bar.setValue(0)
         page.on_show()
+        if not self.state.tasks.busy:
+            page.flush_target()
+
+    def _open_page(self, name: str, target: dict[str, object]) -> None:
+        """Show the page of class ``name`` and pass it what to show (see ``AppState.go``)."""
+        for row, page in enumerate(self.pages):
+            if type(page).__name__ == name:
+                page.set_target(target)
+                if self.nav.currentRow() != row:
+                    self.nav.setCurrentRow(row)
+                elif not self.state.tasks.busy:
+                    page.flush_target()
+                return
 
     def _data_changed(self) -> None:
         current = self.stack.currentWidget()
@@ -385,6 +478,8 @@ class MainWindow(QMainWindow):
             current = self.stack.currentWidget()
             if isinstance(current, Page):
                 current.on_show()
+                if not self.state.tasks.busy:
+                    current.flush_target()
 
     def _error(self, message: str) -> None:
         show_message(self, QMessageBox.Icon.Critical, "Baba", message)

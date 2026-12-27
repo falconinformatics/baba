@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from baba import _json
-from baba.cleaning.base import SAFE, get_operation
+from baba.cleaning.base import SAFE, get_operation, run_stage
 from baba.exceptions import CleaningError, ColumnNotFoundError, OperationNotFoundError
 
 _counter = itertools.count(1)
@@ -262,6 +262,15 @@ class CleaningPlan:
     @property
     def pending_operations(self) -> list[CleaningOperation]:
         return [op for op in self.operations if not op.approved]
+
+    def in_run_order(self) -> CleaningPlan:
+        """The same operations in the order of :data:`~baba.cleaning.base.RUN_ORDER`.
+
+        Operations of the same stage keep their order. :meth:`baba.BABA.clean` never
+        reorders a plan by itself: it runs the operations as listed.
+        """
+        ordered = sorted(self.operations, key=lambda op: run_stage(op.operation))
+        return CleaningPlan(ordered, list(self.notes))
 
     def safe_only(self) -> CleaningPlan:
         """A plan containing only the safe operations (approved)."""

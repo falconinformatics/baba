@@ -1,8 +1,9 @@
 """Turn analysis findings into a reviewable :class:`CleaningPlan`.
 
-Safe operations come first and are pre-approved. Everything that can change
-the interpretation of the data is proposed unapproved, with its rationale and
-risks, so a person decides.
+Safe operations are pre-approved. Everything that can change the interpretation of
+the data is proposed unapproved, with its rationale and risks, so a person decides.
+The operations are listed in the order in which they have to run
+(see :data:`baba.cleaning.base.RUN_ORDER`).
 """
 
 from __future__ import annotations
@@ -37,6 +38,19 @@ RISKS: dict[str, str] = {
     "impute_median": "Reduces variance; imputed values are not real observations.",
     "impute_mode": "Inflates the most frequent category.",
     "fill_missing_category": "Adds a new category value that downstream code must handle.",
+    "replace_values": "Every occurrence changes, including ones that were right.",
+    "find_replace_text": "Also changes the text inside longer words; check the preview.",
+    "invalid_to_missing": "The values outside the limits are lost from the cleaned data.",
+    "standardize_units": "A wrong factor changes every value; check the preview.",
+    "clean_identifier": "Identifiers no longer match other files that keep the old form.",
+    "parse_dates_mixed": "Formats are tried in order: 03/04 is read by the first that fits.",
+    "round_numbers": "The removed digits are lost from the cleaned data.",
+    "impute_by_group": "Imputed values are not real observations and make groups look alike.",
+    "drop_missing_rows": "The other values of the removed rows are lost.",
+    "drop_sparse_rows": "The remaining values of the removed rows are lost.",
+    "drop_duplicates_by_keys": "Rows with the same key may differ in other columns.",
+    "standardize_case": "Codes and names in which case matters would change.",
+    "fill_value": "The filled values are not observations.",
     "treat_outliers": "Extreme values may be correct; clipping changes real observations.",
 }
 
@@ -141,4 +155,4 @@ def recommend_cleaning(
                     risks=RISKS["treat_outliers"],
                 )
             )
-    return plan
+    return plan.in_run_order()

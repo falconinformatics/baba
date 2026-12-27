@@ -14,6 +14,7 @@ from baba.cleaning.base import (
     APPROVAL,
     SAFE,
     OperationOutcome,
+    blank_where,
     check_columns,
     column_outcome,
     register,
@@ -206,7 +207,7 @@ def replace_with_missing(
             if any(math.isinf(t) for t in targets):
                 as_float = pd.to_numeric(series, errors="coerce").astype("float64")
                 mask = mask | as_float.isin([t for t in targets if math.isinf(t)])
-            out[col] = series.where(~mask)
+            out[col] = blank_where(series, mask.astype(bool))
         else:
             out[col] = transform_strings(series, _blank_if_in({str(v).strip() for v in values}))
     return column_outcome(df, out, cols)

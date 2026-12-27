@@ -1,4 +1,4 @@
-"""Brand constants and packaged brand assets, shared by the GUI and the HTML report.
+"""Brand constants and packaged brand assets, used by the GUI.
 
 The logo and icon artwork are the official Baba files (see ``branding/`` in the
 source repository). They are used unchanged: same geometry, proportions and
@@ -7,7 +7,6 @@ colour (:data:`baba.theme.LOGO_INK`).
 
 from __future__ import annotations
 
-import base64
 from importlib import resources
 
 NAME = "Baba"
@@ -36,9 +35,3 @@ def asset_text(name: str) -> str:
 def asset_bytes(name: str) -> bytes:
     """Bytes of a packaged brand asset (PNG or SVG) from ``baba.assets``."""
     return resources.files("baba.assets").joinpath(name).read_bytes()
-
-
-def asset_data_uri(name: str) -> str:
-    """A ``data:`` URI for a packaged asset, for self-contained HTML."""
-    mime = "image/svg+xml" if name.endswith(".svg") else "image/png"
-    return f"data:{mime};base64,{base64.b64encode(asset_bytes(name)).decode('ascii')}"

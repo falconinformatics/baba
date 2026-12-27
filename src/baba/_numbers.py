@@ -65,6 +65,32 @@ def format_cell(value: float | np.floating) -> str:
     return np.format_float_positional(value, unique=True, trim="-")
 
 
+def shown_value(value: Any) -> str:
+    """A data value as tables show it: whole decimals without ``.0``, anything else as text."""
+    return format_cell(value) if isinstance(value, (float, np.floating)) else str(value)
+
+
+def loses_digits(text: str, value: float) -> bool:
+    """Whether the number written as ``text`` has more digits than ``value``, its float.
+
+    Nothing is lost when the text is the shortest form of the float, or the float's own
+    value written out to that many digits. Up to 15 significant digits always fit.
+    """
+    if len(text) <= 15 or not math.isfinite(value) or text == repr(value):
+        return False
+    written = Decimal(text)
+    if written == Decimal(repr(value)):
+        return False
+    digits = len(written.as_tuple().digits)
+    return written != Decimal(f"{value:.{max(digits - 1, 0)}e}")
+
+
+def category_label(value: Any) -> str:
+    """A value as the name of a group in a chart; blank text is named, not left empty."""
+    text = shown_value(value)
+    return text if text.strip() else "(blank)"
+
+
 def plain_float(value: float | np.floating, *, keep_point: bool = False) -> str:
     """The shortest text that reads back as exactly ``value``, never with an exponent
     (``0.0000001``, ``12345678901234567000``). NaN gives ``"nan"``.

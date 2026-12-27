@@ -10,7 +10,7 @@ from __future__ import annotations
 from importlib import metadata, resources
 from pathlib import Path
 
-from baba._brand import ICON_SVG, LOGO_SVG, RELIABLE_LINE, TAGLINE, TITLE_NAME
+from baba._brand import ICON_SVG, RELIABLE_LINE, TAGLINE, TITLE_NAME
 from baba._version import __version__
 
 DISTRIBUTION = "baba"
@@ -30,15 +30,14 @@ PRODUCT_DESCRIPTION_PARAGRAPHS: tuple[str, ...] = (
     "structured data through visual interaction and intelligent assistance.",
 )
 PRODUCT_DESCRIPTION = "\n\n".join(PRODUCT_DESCRIPTION_PARAGRAPHS)
-PRODUCT_LOGO_SVG = LOGO_SVG
 #: The geometric Baba symbol, shown above the product name on the About page.
 PRODUCT_ICON_SVG = ICON_SVG
 
 #: Release dates shown on the About page, as set by the product owner
-#: (11 December 2026 for the initial release, 17 December 2026 for 0.8.91).
+#: (11 December 2026 for the initial release, 27 December 2026 for 0.9.1).
 #: Update ``LATEST_UPDATE`` with each new release.
 INITIAL_RELEASE = "11 December 2026"
-LATEST_UPDATE = "17 December 2026"
+LATEST_UPDATE = "27 December 2026"
 
 COMPANY_NAME = "Falcon Informatics"
 COMPANY_WEBSITE = "https://falconinformatics.com/"
@@ -60,8 +59,6 @@ AUTHORS: tuple[str, ...] = (
 
 LICENSE_NAME = "GNU General Public License v3.0 (GPL-3.0)"
 LICENSE_SPDX = "GPL-3.0-only"
-LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
-LICENSE_REPO_URL = "https://github.com/falconinformatics/baba/blob/main/LICENSE"
 LICENSE_DESCRIPTION = (
     "Baba is free software released under the GNU General Public License v3.0 (GPL-3.0). "
     "See the LICENSE file for the complete licence terms."

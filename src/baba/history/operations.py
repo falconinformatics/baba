@@ -108,6 +108,10 @@ class CleaningHistory:
     def clear(self) -> None:
         self._records.clear()
 
+    def truncate(self, length: int) -> None:
+        """Forget every record after the first ``length`` (used by undo)."""
+        del self._records[length:]
+
     @property
     def records(self) -> list[OperationRecord]:
         return list(self._records)

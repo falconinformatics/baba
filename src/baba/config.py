@@ -21,12 +21,16 @@ _FRACTIONS = {
     "date_text_threshold": (0.0, 1.0, False),
     "high_cardinality_ratio": (0.0, 1.0, False),
     "strong_correlation": (0.0, 1.0, False),
+    "near_constant_ratio": (0.0, 1.0, False),
+    "imbalance_ratio": (0.0, 1.0, False),
+    "rare_category_ratio": (0.0, 1.0, False),
 }
 _PERCENTS = {
     "high_missing_threshold": (0.0, 100.0, False),
     "moderate_missing_threshold": (0.0, 100.0, False),
+    "sparse_row_threshold": (0.0, 100.0, False),
 }
-_POSITIVE_FLOATS = ("iqr_multiplier", "zscore_threshold")
+_POSITIVE_FLOATS = ("iqr_multiplier", "zscore_threshold", "strong_skewness")
 #: Field -> smallest allowed value of an integer setting.
 _MINIMUM_INTS = {
     "categorical_max_distinct": 1,
@@ -46,6 +50,8 @@ _MINIMUM_INTS = {
     "scatter_sample_size": 1,
     "histogram_max_bins": 1,
     "random_seed": 0,
+    "min_obs_quality": 1,
+    "kendall_max_rows": 10,
 }
 
 
@@ -95,6 +101,24 @@ class BABAConfig:
     strong_correlation: float = 0.7
 
     extra: dict[str, Any] = field(default_factory=dict)
+
+    # --- Quality inspection (statistical findings) ----------------------
+    #: Share of the present values one value must reach for a column to be reported as
+    #: near-constant.
+    near_constant_ratio: float = 0.95
+    #: The same share for "one category dominates" (below near-constant).
+    imbalance_ratio: float = 0.8
+    #: A category holding a smaller share of the present values than this is rare.
+    rare_category_ratio: float = 0.01
+    #: Absolute skewness from which a distribution is reported as strongly skewed.
+    strong_skewness: float = 2.0
+    #: Percentage of missing cells from which a row is reported as sparsely populated.
+    sparse_row_threshold: float = 50.0
+    #: Fewest present values for the statistical quality findings (near-constant,
+    #: imbalance, skewness, outliers, near-duplicate columns).
+    min_obs_quality: int = 20
+    #: Kendall's tau compares every pair of rows, so larger data is sampled to this many.
+    kendall_max_rows: int = 2000
 
     def __post_init__(self) -> None:
         """Reject values that would make the analysis wrong or crash later."""
