@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (
 from baba.exceptions import BABAError
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
-from baba.gui.widgets import panel, set_tone, status_label
+from baba.gui.widgets import WrapLayout, panel, set_tone, status_label
 from baba.io.exporter import resolve_output_path
 from baba.reporting.sections import SECTIONS
 from baba.theme import TOKENS
@@ -120,10 +120,9 @@ class ReportPage(Page):
         self.open_button.setToolTip("Open the report that was saved last")
         self.open_button.setEnabled(False)
         self.open_button.clicked.connect(self.open_saved)
-        actions = QHBoxLayout()
-        for button in (self.preview_button, self.save_button, self.pdf_button, self.open_button):
-            actions.addWidget(button)
-        actions.addStretch(1)
+        actions = WrapLayout(
+            self.preview_button, self.save_button, self.pdf_button, self.open_button
+        )
         self.status = status_label()
         self.preview = QTextBrowser()
         self.preview.setAccessibleName("Preview of the report")

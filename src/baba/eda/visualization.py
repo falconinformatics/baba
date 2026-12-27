@@ -21,6 +21,7 @@ import matplotlib.text
 import matplotlib.ticker
 import numpy as np
 import pandas as pd
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.path import Path
 from matplotlib.patheffects import AbstractPathEffect
@@ -62,6 +63,21 @@ def _pick_font() -> str:
 
 
 FONT_FAMILY = _pick_font()
+
+
+def _font_room() -> float:
+    """How many characters of the chart font take the room of one in Segoe UI (at most 1).
+
+    DejaVu Sans, the usual font on Linux, is about a fifth wider."""
+    sample = "a_very_long_column_name another long name 0123456789"
+    path = matplotlib.font_manager.findfont(FONT_FAMILY)
+    font = matplotlib.font_manager.get_font(path)
+    font.set_size(10, 72)
+    font.set_text(sample)
+    return min(1.0, 4.98 * len(sample) / (font.get_width_height()[0] / 64))
+
+
+FONT_ROOM = _font_room()
 
 
 #: Titles are set in the regular weight: size and colour are enough of a hierarchy.
@@ -290,6 +306,7 @@ def _figure(figsize: tuple[float, float] = _FIGSIZE) -> Figure:
     fig = Figure(figsize=figsize, dpi=100, layout="constrained")
     fig.set_layout_engine("constrained", h_pad=0.08, w_pad=0.08)  # room around the plot
     fig.patch.set_facecolor("white")
+    FigureCanvasAgg(fig)  # a plain Figure cannot draw: fig.canvas.draw() would not lay it out
     return fig
 
 
@@ -302,7 +319,9 @@ LEGEND_LENGTH = 28
 
 def _fit_lines(text: str, length: int) -> str:
     """``text`` with the middle of every overlong line replaced by an ellipsis: names often
-    differ at their end, and notes such as "(sampled)" stand there."""
+    differ at their end, and notes such as "(sampled)" stand there. ``length`` is for Segoe
+    UI; a wider font gets fewer characters, so the text takes the same room."""
+    length = round(length * FONT_ROOM)
     half = (length - 1) // 2
     return "\n".join(
         line if len(line) <= length else f"{line[:half]}…{line[-half:]}"

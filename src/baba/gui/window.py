@@ -70,8 +70,6 @@ NAV_GAP = 12
 #: Height range of a sidebar row; rows grow within it to fill the sidebar.
 NAV_ROW_MIN = 28
 NAV_ROW_MAX = 46
-#: From this row height on, a two-line label gets extra space.
-NAV_ROW_ROOMY = 40
 #: Width of the logo in the sidebar's logo box (logical pixels).
 BRAND_LOGO_WIDTH = 128
 #: Point sizes for sidebar labels: the largest at which a label fits its row is used, so
@@ -362,16 +360,12 @@ class MainWindow(QMainWindow):
         row = max(NAV_ROW_MIN, min(NAV_ROW_MAX, viewport.height() // count))
         size = QSize(viewport.width(), row)
         items = [self.nav.item(index) for index in range(count)]
-        # A label that needs two lines gets the height for them; the others share the rest.
-        heights = [self._fit_nav_font(item, size) for item in items]
-        tall = [height for height in heights if height > row]
-        if tall and len(tall) < count:
-            shared = (viewport.height() - sum(tall)) // (count - len(tall))
-            row = max(NAV_ROW_MIN, min(row, shared))
-        for item, height in zip(items, heights, strict=True):
-            wanted = QSize(viewport.width(), max(row, height) if height > size.height() else row)
-            if item.sizeHint() != wanted:
-                item.setSizeHint(wanted)
+        # All rows have one height: also the highest label fits, within the same limits.
+        needed = max(self._fit_nav_font(item, size) for item in items)
+        size.setHeight(min(NAV_ROW_MAX, max(row, needed)))
+        for item in items:
+            if item.sizeHint() != size:
+                item.setSizeHint(size)
 
     def _fit_nav_font(self, item: QListWidgetItem, size: QSize) -> int:
         """Use the largest text at which the label fits its row, on at most two lines, and
@@ -391,10 +385,7 @@ class MainWindow(QMainWindow):
                 break
         if item.font().pointSizeF() != font.pointSizeF():
             item.setFont(font)
-        used = min(needed.height(), 2 * metrics.height())
-        # two lines get air above and below them inside the highlight, if the window has room
-        roomy = size.height() >= NAV_ROW_ROOMY and used > metrics.height()
-        return used + (18 if roomy else 6)
+        return min(needed.height(), 2 * metrics.height()) + 6
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)

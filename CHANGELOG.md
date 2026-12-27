@@ -39,6 +39,8 @@ Release date: 27 December 2026.
   per weekday, month or hour.
 - The tabs of Analyze go from single columns to relations between columns. Identifiers are left out
   of the correlation unless they are asked for.
+- Fixed: with a wide font, as on most Linux systems, long names could leave almost no room for a
+  chart, and the sidebar rows differed in height.
 - Fixed: bars in a chart could lose their colour shading at random when a chart was redrawn.
 
 **Python API** (additions)
