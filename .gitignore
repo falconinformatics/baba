@@ -51,7 +51,7 @@ desktop.ini
 *.rej
 .baba-*
 
-# Output of the examples and raw tool output of local audits (contains machine paths)
+# Output of the examples, and reports of local audits
 /output/
 examples/output/
-/QA_REPORTS/raw/
+/QA_REPORTS/
