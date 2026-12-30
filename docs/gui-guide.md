@@ -50,7 +50,7 @@ Point at a bar, point or cell to read its value. Right-click a chart to copy it 
 
 ## Screenshots
 
-Captured from BABA on Windows (Documentation and About from 0.9.15, the other pages from 0.9.1), using the synthetic customer data from the [`examples`](../examples) folder.
+Captured from BABA on Windows (Overview, Explorer, Analyze: histogram, Cleaning, Quality Assurance & Validation, Documentation and About from 0.9.15, the others from 0.9.1), using the synthetic customer data from the [`examples`](../examples) folder.
 
 ![The Import page after opening a CSV file](images/baba-main.png)
 
