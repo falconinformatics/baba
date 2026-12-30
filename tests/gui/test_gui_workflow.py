@@ -950,6 +950,22 @@ def test_report_preview_fits_every_window(app: Driver, messy_df: pd.DataFrame) -
     app.qtbot.waitUntil(lambda: "kept" in page.preview.toPlainText())
 
 
+def test_report_preview_is_laid_out_for_one_width_only(app: Driver, messy_df: pd.DataFrame) -> None:
+    app.load(messy_df)
+    page = app.show(ReportPage)
+    view, bar = page.preview, page.preview.horizontalScrollBar()
+    rooms: set[int] = set()
+    bar.rangeChanged.connect(lambda _low, _high: rooms.add(view.viewport().width()))
+    for width in (1536, 1477, 1270, 1086, 1024):
+        app.window.resize(width, 760)
+        app.qtbot.waitUntil(lambda: not page._resized.isActive())
+        rooms.clear()
+        page._scale = 0.0
+        page._fit_preview()
+        assert rooms <= {view.viewport().width()}, width  # the vertical bar never came and went
+        assert bar.maximum() <= 4, width
+
+
 def shown_texts(window: MainWindow) -> list[str]:
     """Every text the window holds, also on pages and tabs that are not visible now."""
     texts: list[str] = [window.windowTitle()]

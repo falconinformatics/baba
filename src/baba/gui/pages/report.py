@@ -209,6 +209,9 @@ class ReportPage(Page):
 
     def _show(self, html: Any) -> None:
         self._html, self._scale = html, 0.0
+        # The bar keeps its place: Qt would hide it while the report is replaced, lay the text
+        # out over its width as well, and leave the page a little too wide for the view.
+        self.preview.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
         self._fit_preview()
         self.status.setText("")
         set_tone(self.status, None)
