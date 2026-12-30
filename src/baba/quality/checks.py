@@ -615,9 +615,14 @@ def check_numeric_as_text(ctx: CheckContext) -> list[QualityIssue]:
                 columns=[name],
                 affected_count=len(texts),
                 severity=MEDIUM,
-                recommendation="Convert to a numeric type. Values that are not numbers would "
-                f"become missing ({failing} value(s)). Codes with leading zeros (e.g. ZIP "
-                "codes) should stay text.",
+                recommendation="Convert to a numeric type. "
+                + (
+                    f"The conversion stops at the {failing} value(s) that are not numbers, "
+                    "unless you let them become missing (errors: coerce). "
+                    if failing
+                    else ""
+                )
+                + "Codes with leading zeros (e.g. ZIP codes) should stay text.",
                 operation="convert_type",
                 params={"target": "numeric", **separators},
             )
@@ -660,8 +665,8 @@ def check_dates(ctx: CheckContext) -> list[QualityIssue]:
                     columns=[name],
                     affected_count=date.invalid_count,
                     severity=MEDIUM,
-                    recommendation="Review the non-matching values. Parsing would turn them "
-                    "into missing dates.",
+                    recommendation="Review the non-matching values. Parsing stops at them, "
+                    "unless you let them become missing (errors: coerce).",
                     operation="parse_dates",
                     params={"format": date.format},
                 )

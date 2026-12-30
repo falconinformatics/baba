@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -11,8 +12,10 @@ from pandas.api import types as ptypes
 from baba.cleaning.base import (
     APPROVAL,
     OperationOutcome,
+    as_numeric,
     check_columns,
     column_outcome,
+    has_large_integers,
     register,
     require,
     rows_removed_outcome,
@@ -26,13 +29,17 @@ def _verify_no_missing(df: pd.DataFrame, columns: list[str], _: dict[str, Any]) 
     return [f"Missing values remain in: {', '.join(bad)}"] if bad else []
 
 
-def _numeric_column(df: pd.DataFrame, col: str) -> pd.Series:
-    series = df[col]
-    if ptypes.is_bool_dtype(series.dtype) or not ptypes.is_numeric_dtype(series.dtype):
-        raise CleaningError(
-            f"Column {col!r} is not numeric (dtype {series.dtype}); convert it first."
-        )
-    return series
+def _exact_centre(series: pd.Series, statistic: str) -> tuple[int, bool]:
+    """Mean or median of whole numbers too large for a float, and whether it was rounded."""
+    values = sorted(int(v) for v in series.dropna().tolist())
+    half = len(values) // 2
+    if statistic == "mean":
+        exact = Fraction(sum(values), len(values))
+    elif len(values) % 2:
+        exact = Fraction(values[half])
+    else:
+        exact = Fraction(values[half - 1] + values[half], 2)
+    return round(exact), exact.denominator != 1
 
 
 def _fill(series: pd.Series, value: Any, warnings: list[str], col: str) -> pd.Series:
@@ -57,14 +64,18 @@ def _impute(df: pd.DataFrame, columns: list[str], statistic: str) -> OperationOu
     out = df.copy()
     warnings: list[str] = []
     for col in cols:
-        series = _numeric_column(df, col)
+        series = as_numeric(df[col], col)
         finite = pd.to_numeric(series, errors="coerce").astype("float64")
         finite = finite[np.isfinite(finite)]
         if finite.empty:
             raise CleaningError(f"Column {col!r} has no finite values to compute a {statistic}.")
         if np.isinf(pd.to_numeric(series, errors="coerce").astype("float64")).any():
             warnings.append(f"{col!r}: infinite values are not missing and were left unchanged.")
-        value = float(finite.mean()) if statistic == "mean" else float(finite.median())
+        value: float = float(finite.mean()) if statistic == "mean" else float(finite.median())
+        if ptypes.is_integer_dtype(series.dtype) and has_large_integers(series):
+            value, rounded = _exact_centre(series, statistic)
+            if rounded:  # a column with decimals would round its other values
+                warnings.append(f"{col!r}: the {statistic} was rounded to a whole number.")
         out[col] = _fill(series, value, warnings, col)
     outcome = column_outcome(df, out, cols)
     outcome.warnings.extend(warnings)

@@ -11,6 +11,7 @@ from PySide6.QtCore import (
     QAbstractTableModel,
     QModelIndex,
     QPersistentModelIndex,
+    QPoint,
     QRect,
     QSize,
     Qt,
@@ -20,6 +21,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPaintEvent, QR
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QBoxLayout,
+    QCheckBox,
     QFrame,
     QGridLayout,
     QHeaderView,
@@ -27,6 +29,7 @@ from PySide6.QtWidgets import (
     QLayout,
     QLayoutItem,
     QMessageBox,
+    QStackedWidget,
     QTableView,
     QTabWidget,
     QVBoxLayout,
@@ -34,6 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from baba._numbers import format_cell, format_statistic
+from baba.gui.widgets import motion
 from baba.theme import TOKENS
 
 _Index = QModelIndex | QPersistentModelIndex
@@ -418,6 +422,17 @@ def set_frame(
         view.fit_fill()
 
 
+def fit_rows(view: QTableView) -> None:
+    """Make a short table exactly as high as its rows. In a low window it gets smaller and
+    scrolls, down to its heading and two rows."""
+    model = view.model()
+    rows = model.rowCount() if model is not None else 0
+    row = view.verticalHeader().defaultSectionSize()
+    around = view.horizontalHeader().sizeHint().height() + 2 * view.frameWidth()
+    view.setMinimumHeight(around + min(rows, 2) * row)
+    view.setMaximumHeight(around + rows * row)
+
+
 class WrappedLabel(QLabel):
     """Text over several lines that is never cut: it reserves the height it needs at its
     current width, which splitters and scroll areas do not ask a plain label for."""
@@ -436,6 +451,20 @@ class WrappedLabel(QLabel):
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._fit()
+
+
+class BoxedCheckBox(QCheckBox):
+    """A check box drawn as a coloured box ("accent"): a click anywhere in the box ticks it.
+
+    Qt itself only accepts clicks on the tick and the label, not on the padding around them.
+    """
+
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setObjectName("accent")
+
+    def hitButton(self, pos: QPoint) -> bool:
+        return self.rect().contains(pos)
 
 
 class SummaryCard(QFrame):
@@ -676,6 +705,15 @@ class PageTabs(QTabWidget):
         self.setDocumentMode(True)
         self.tabBar().setDrawBase(False)
         self.tabBar().setExpanding(False)
+        self._shown = -1
+        self.currentChanged.connect(self._fade)
+
+    def _fade(self, index: int) -> None:
+        """The view that was on display fades into the new one."""
+        old, self._shown = self.widget(self._shown), index
+        area = self.findChild(QStackedWidget)
+        if old is not None and area is not None and self.isVisible() and motion.enabled():
+            motion.fade_from(area, motion.on_background(old.grab()))
 
     def add_view(self, view: QWidget, title: str) -> int:
         if not isinstance(view, QAbstractItemView):

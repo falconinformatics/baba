@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import io
+import itertools
 import warnings
 from typing import Any, Literal
 
@@ -25,6 +26,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.path import Path
 from matplotlib.patheffects import AbstractPathEffect
+from matplotlib.ticker import MaxNLocator
 from matplotlib.transforms import IdentityTransform, TransformedPath
 
 from baba import theme
@@ -424,6 +426,66 @@ def main_points(frame: pd.DataFrame, names: dict[str, str]) -> tuple[pd.DataFram
     return (frame[keep], "; ".join(notes)) if notes and keep.any() else (frame, "")
 
 
+#: Where at least this many rows share a dot of a scatter chart on average, the dots show it.
+HIDDEN_ROWS = 4
+
+
+def _bars_wanted(values: np.ndarray) -> int:
+    """The number of bars of NumPy's "auto" rule, without creating them."""
+    shares = (values - values.min()) / np.ptp(values)
+    upper, lower = np.percentile(shares, [75, 25])
+    sturges = np.log2(shares.size) + 1.0
+    spread = 2.0 * (upper - lower) * shares.size ** (-1.0 / 3.0)
+    return int(np.ceil(max(sturges, 1.0 / spread) if spread > 0 else sturges))
+
+
+def equal_edges(values: np.ndarray, count: int) -> np.ndarray:
+    """Limits of ``count`` bars of equal width; fewer where the numbers are so close to each
+    other for their size that the limits would coincide (NumPy refuses to draw those)."""
+    low, high = float(values.min()), float(values.max())
+    if low == high:
+        half = max(0.5, float(np.spacing(abs(low))))  # 0.5 is lost in a very large number
+        low, high = low - half, high + half
+    return np.unique(np.linspace(low, high, count + 1))
+
+
+def histogram_edges(values: np.ndarray, max_bins: int) -> np.ndarray:
+    """Where the bars of a histogram begin and end.
+
+    Whole numbers get bars that each cover the same count of them (1, 2, 3, … or 10-14, 15-19),
+    centred on the numbers: limits that fall between them at random would draw gaps and peaks
+    that are not in the data."""
+    low, high = float(values.min()), float(values.max())
+    if low == high:
+        return equal_edges(values, 1)
+    # NumPy fails, or asks for more memory than there is, when the values are so close to each
+    # other for their size (or so far apart) that it wants a very large number of bars.
+    wanted = _bars_wanted(values)
+    if wanted > max_bins or (high - low) / wanted < 4 * np.spacing(max(abs(low), abs(high))):
+        edges = equal_edges(values, min(wanted, max_bins))
+    else:
+        edges = np.histogram_bin_edges(values, bins="auto")
+    count = min(len(edges) - 1, max_bins)
+    if are_whole(values):
+        width = max(1.0, np.ceil((high - low + 1) / count))
+        return np.arange(low - 0.5, high + width, width)
+    return edges if len(edges) - 1 == count else np.linspace(low, high, count + 1)
+
+
+def bin_texts(edges: np.ndarray, whole: bool) -> list[str]:
+    """The values each bar covers, as text: ``3``, ``10 to 14`` or ``0.5 to 1.25``."""
+    pairs = list(itertools.pairwise(edges))
+    if whole:
+        pairs = [(a + 0.5, b - 0.5) for a, b in pairs]
+    texts = [(format_statistic(float(a)), format_statistic(float(b))) for a, b in pairs]
+    return [a if a == b else f"{a} to {b}" for a, b in texts]
+
+
+def are_whole(values: np.ndarray) -> bool:
+    """Whether the values are whole numbers (small enough to tell them apart exactly)."""
+    return bool((np.abs(values) < 1e12).all() and (values == np.round(values)).all())
+
+
 def histogram(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
     """Histogram of the finite values of a numeric column."""
     name = str(series.name)
@@ -441,16 +503,20 @@ def histogram(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
         ax.set_xlim(-1, 1)
         ax.set_title(f"{name} (constant column)")
     else:
-        edges = np.histogram_bin_edges(values, bins="auto")
-        bins = min(len(edges) - 1, config.histogram_max_bins)
-        counts, edges, _ = ax.hist(values, bins=bins, color=PRIMARY, edgecolor="white", linewidth=1)
+        edges = histogram_edges(values, config.histogram_max_bins)
+        whole = are_whole(values)
+        counts = ax.hist(
+            values, bins=edges.tolist(), color=PRIMARY, edgecolor="white", linewidth=1
+        )[0]
+        if whole:
+            ax.xaxis.set_major_locator(MaxNLocator(nbins="auto", integer=True, min_n_ticks=1))
         bars = [p for p in ax.patches if isinstance(p, matplotlib.patches.Rectangle)]
         round_bars(bars, "top", 2, np.inf, base=SECONDARY)
         tag_bars(
             bars,
             [
-                f"{format_statistic(float(a))} to {format_statistic(float(b))}\n{int(n):,} values"
-                for a, b, n in zip(edges[:-1], edges[1:], counts, strict=True)
+                f"{text}\n{int(n):,} values"
+                for text, n in zip(bin_texts(edges, whole), counts, strict=True)
             ],
         )
         ax.set_title(f"Distribution of {name}")
@@ -616,28 +682,54 @@ def scatter_plot(df: pd.DataFrame, x: str, y: str, config: BABAConfig = DEFAULT_
     fig = _figure()
     if pair.empty:
         return _message(fig, f"No rows where both {x} and {y} are finite")
+    for name, column in ((x, "x"), (y, "y")):
+        if arithmetic_overflows(pair[column].to_numpy()):
+            return _message(fig, f"{name}: values are too large in magnitude to plot")
     pair, extreme = main_points(pair, {"x": x, "y": y})
     sampled = len(pair) > config.scatter_sample_size
     if sampled:
         pair = pair.sample(config.scatter_sample_size, random_state=config.random_seed)
     ax = fig.add_subplot()
-    points = ax.scatter(
-        pair["x"],
-        pair["y"],
-        s=20,
-        alpha=0.55,
-        color=PRIMARY,
-        edgecolors="white",
-        linewidths=0.4,
-    )
-    tag(
-        points,
-        [
-            f"Row {label}\n{x}: {format_statistic(a)}\n{y}: {format_statistic(b)}"
-            for label, a, b in zip(pair.index, pair["x"], pair["y"], strict=True)
-        ],
-    )
-    ax.set_xlabel(f"{x}\n{extreme}" if extreme else x)
+    spots = pair.groupby(["x", "y"]).size().rename("n").reset_index()
+    stacked = len(spots) * HIDDEN_ROWS <= len(pair)
+    if stacked:  # one dot per combination, as large as the number of rows it stands for
+        most = int(spots["n"].max())
+        points = ax.scatter(
+            spots["x"],
+            spots["y"],
+            s=14 + 420 * spots["n"] / most,
+            alpha=0.6,
+            color=PRIMARY,
+            edgecolors="white",
+            linewidths=0.8,
+        )
+        tag(
+            points,
+            [
+                f"{n:,} rows\n{x}: {format_statistic(a)}\n{y}: {format_statistic(b)}"
+                for a, b, n in zip(spots["x"], spots["y"], spots["n"], strict=True)
+            ],
+        )
+        ax.margins(0.09)
+    else:
+        points = ax.scatter(
+            pair["x"],
+            pair["y"],
+            s=20,
+            alpha=0.55,
+            color=PRIMARY,
+            edgecolors="white",
+            linewidths=0.4,
+        )
+        tag(
+            points,
+            [
+                f"Row {label}\n{x}: {format_statistic(a)}\n{y}: {format_statistic(b)}"
+                for label, a, b in zip(pair.index, pair["x"], pair["y"], strict=True)
+            ],
+        )
+    hint = "A larger dot stands for more rows" if stacked else ""
+    ax.set_xlabel("\n".join(text for text in (x, hint, extreme) if text))
     ax.set_ylabel(y)
     title = f"{y} vs {x}"
     if sampled:

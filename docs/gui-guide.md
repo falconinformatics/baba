@@ -28,7 +28,7 @@ The sidebar lists the pages in the order of a typical session. Long tasks run in
 
 | Page | What you do there |
 |---|---|
-| **Import** | Click **Browse file…** to choose a file, then **Process** to import it (or drag a file onto the page to import it at once). For a CSV file choose the encoding, delimiter and header row, or pick an Excel worksheet. The file details, any import notes and the first 100 rows are shown after loading. Loading another file asks first when the current data has been changed. |
+| **Import** | Click **Browse file…** to choose a file, then **Process** to import it (or drag a file onto the page to import it at once). For a CSV file choose the encoding, delimiter and header row, or pick an Excel worksheet. **Clear** closes the data and returns to an empty page. The file details, any import notes and the first 100 rows are shown after loading. Loading another file asks first when the current data has been changed. |
 | **Overview** | Size, completeness, quality score, column types, duplicates and memory use, with charts of the column types, the share of complete and unique data, missing values and column quality. Click a chart to open the page that explains it. |
 | **Explorer** | A paged table of the working data. Search, filter by column (every filter has its own × to remove it), sort by clicking a column header, hide columns, copy cells or rows (right-click for the menu), and open a profile of a column with its value counts. Missing values are shaded. Nothing here changes the data. |
 | **Analyze** | From single columns to relations: statistics, column detail (histogram, density, box plot, violin, cumulative distribution, Q-Q plot, bars, treemap), missing values, outliers, Pearson, Spearman and Kendall correlation, scatter and bubble charts, comparisons between groups (including a spider chart), trends over time and 3-D charts. Identifier columns are left out of the correlation unless you tick **Include identifiers**. |
@@ -37,11 +37,12 @@ The sidebar lists the pages in the order of a typical session. Long tasks run in
 | **Quality Assurance & Validation** | Your own rules (ranges, allowed values, patterns, uniqueness, conditions between columns, references to another file, …), each with a pass, warning or failure and the records that violate it. Also before/after metrics, resolved and remaining findings, integrity checks, type changes and the cleaning history. |
 | **Feature Engineering** | Derive new columns (scaling, transformations, binning, encoding, date and text features, formulas, group statistics). Every step is previewed, only adds columns, warns about possible target leakage, can be undone and can be saved as a pipeline. See [Feature engineering](feature-engineering.md). |
 | **Results** | The data as loaded compared with the current data: status, key figures, observations, charts, findings (resolved, remaining, new), columns and all steps. |
-| **Report** | Choose the sections, title and notes, check the preview, and save the report as HTML or PDF (with page numbers). The report carries your title and data, not the Baba name. |
+| **Report** | Choose the sections, title and notes, check the preview, and save the report as HTML or PDF (with page numbers). The title starts as the name of the file followed by “Report”. The report carries your title and data, not the Baba name. |
 | **Export** | Save the current data (CSV or XLSX), the report, the cleaning log, the validation report or the feature log, or write the complete project to one folder. Existing files are replaced only after you confirm. |
+| **Documentation** | The user guide: how to do every task, step by step, with a search, a list of the sections of a topic and buttons that open the page concerned. It is part of the application and works offline. |
 | **About** | Version, release dates, company, authors and licence. |
 
-Pages that need data are available after a file has been loaded. When the window is small, a page scrolls.
+Pages that need data are available after a file has been loaded. A link at the right of the title, such as “Next: Overview”, leads to the page that usually follows. Pages, views and charts fade into each other; if animations are switched off in Windows, nothing moves. When the window is small, a page scrolls. The views of a page are the blue buttons below its title; the dark one is on display. Messages and the progress of a task appear for a moment at the top right.
 
 ### Charts
 
@@ -49,7 +50,7 @@ Point at a bar, point or cell to read its value. Right-click a chart to copy it 
 
 ## Screenshots
 
-Captured from BABA 0.9.1 on Windows, using the synthetic customer data from the [`examples`](../examples) folder.
+Captured from BABA on Windows (Documentation and About from 0.9.15, the other pages from 0.9.1), using the synthetic customer data from the [`examples`](../examples) folder.
 
 ![The Import page after opening a CSV file](images/baba-main.png)
 
@@ -106,6 +107,10 @@ Captured from BABA 0.9.1 on Windows, using the synthetic customer data from the 
 ![The Export page with single exports and the complete project](images/baba-export.png)
 
 *Export: single files or the complete project.*
+
+![The Documentation page with its topics, search and step-by-step instructions](images/baba-documentation.png)
+
+*Documentation: the user guide inside the application.*
 
 ![The About page](images/baba-about.png)
 

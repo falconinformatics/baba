@@ -1,7 +1,8 @@
-"""GUI change requirements: Import, Explorer, Cleaning, About, statistics display, status bar."""
+"""GUI change requirements: Import, Explorer, Cleaning, About, statistics display, messages."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -28,16 +29,18 @@ pytestmark = pytest.mark.gui
 
 
 @pytest.fixture
-def window(qtbot) -> MainWindow:  # type: ignore[no-untyped-def]
+def window(qtbot) -> Iterator[MainWindow]:  # type: ignore[no-untyped-def]
     win = MainWindow(custom_title_bar=False)
     qtbot.addWidget(win)
     win.resize(1280, 820)
     win.show()
-    return win
+    yield win
+    # closing the window during a task asks whether to quit, and nobody would answer
+    qtbot.waitUntil(lambda: not win.state.tasks.busy, timeout=60000)
 
 
 def _tick(qtbot, box) -> None:  # type: ignore[no-untyped-def]
-    """Click a check box on its indicator (Qt ignores clicks beyond the label)."""
+    """Click a check box near its left edge."""
     qtbot.mouseClick(box, Qt.MouseButton.LeftButton, pos=QPoint(8, box.height() // 2))
 
 
@@ -56,11 +59,12 @@ def _show(qtbot, window: MainWindow, cls: type) -> object:  # type: ignore[no-un
 # -- 1. Import ----------------------------------------------------------------
 def test_import_has_one_file_action(window: MainWindow) -> None:
     home = window.page(HomePage)
-    buttons = [b.text() for b in home.findChildren(QPushButton)]
-    assert buttons == ["Browse file…", "Process"]
+    buttons = [b.text() for b in home.findChildren(QPushButton) if b is not home.flow_button]
+    assert buttons == ["Browse file…", "Process", "Clear"]
     assert home.browse_button.objectName() != "primary"  # normal buttons, not green
     assert home.process_button.objectName() != "primary"
     assert not home.process_button.isEnabled()  # nothing chosen yet
+    assert not home.clear_button.isEnabled()
 
 
 def test_browse_chooses_and_process_imports(
@@ -330,9 +334,32 @@ def test_statistics_panels_never_use_scientific_notation(qtbot, window: MainWind
     assert DataFrameModel(frame).statistics is False
 
 
-# -- 6. Status bar ------------------------------------------------------------------
+# -- 6. Messages --------------------------------------------------------------------
 def test_no_standing_load_a_dataset_message(window: MainWindow) -> None:
-    assert window.statusBar().currentMessage() == ""
+    assert window.notice.message == "" and window.notice.isHidden()
     assert window.page(HomePage).status.text() == "No dataset loaded."  # on the Import page
     window.state.message.emit("Loaded 3 rows × 2 columns")  # transient feedback still works
-    assert window.statusBar().currentMessage() == "Loaded 3 rows × 2 columns"
+    assert window.notice.message == "Loaded 3 rows × 2 columns"
+    assert not window.notice.isHidden()
+    window.notice.show_message("")
+    assert window.notice.isHidden()
+
+
+def test_no_strip_is_kept_at_the_bottom_of_the_window(qtbot, window: MainWindow) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QStatusBar
+
+    assert window.findChild(QStatusBar) is None
+    window.show()
+    qtbot.wait(50)
+    page = window.page_scroll
+    assert page.mapTo(window, page.rect().bottomLeft()).y() >= window.height() - 2
+
+
+def test_a_task_shows_its_name_only_when_it_takes_a_while(qtbot, window: MainWindow) -> None:  # type: ignore[no-untyped-def]
+    notice = window.notice
+    notice.set_task("Validating")
+    assert notice.isHidden()  # most tasks end before anyone could read it
+    qtbot.waitUntil(lambda: not notice.isHidden(), timeout=3000)
+    assert notice.label.text() == "Validating…" and not notice.progress.isHidden()
+    notice.set_task("")
+    assert notice.isHidden()

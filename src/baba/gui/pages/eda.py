@@ -90,11 +90,13 @@ def _heading(text: str, size: str = "9.5pt", border: str | None = None) -> str:
 
 #: Statistics that are abbreviated in tables, written out where there is room.
 STATISTIC_NAMES = {
-    "std": "standard deviation",
-    "cv": "coefficient of variation",
-    "q1": "lower quartile (Q1)",
-    "q3": "upper quartile (Q3)",
-    "iqr": "interquartile range",
+    "std": "Standard deviation",
+    "cv": "Coefficient of variation",
+    "min": "Minimum",
+    "q1": "Lower quartile (Q1)",
+    "q3": "Upper quartile (Q3)",
+    "max": "Maximum",
+    "iqr": "Interquartile range",
 }
 
 
@@ -124,12 +126,16 @@ def column_detail_html(details: dict[str, Any]) -> str:
         keys = ["mean", "median", "std", "variance", "cv", "min", "q1", "q3", "max"]
         keys += ["range", "iqr", "skewness", "kurtosis"]
         parts.append(_heading("Statistics") + "<table>")
-        parts.append(_rows([(STATISTIC_NAMES.get(k, k), numeric[k]) for k in keys if k in numeric]))
         parts.append(
-            _rows([("zeros", numeric.get("zeros")), ("negatives", numeric.get("negatives"))])
+            _rows(
+                [(STATISTIC_NAMES.get(k, k.capitalize()), numeric[k]) for k in keys if k in numeric]
+            )
+        )
+        parts.append(
+            _rows([("Zeros", numeric.get("zeros")), ("Negatives", numeric.get("negatives"))])
         )
         if numeric.get("infinite_count"):
-            parts.append(_rows([("infinite values", numeric["infinite_count"])]))
+            parts.append(_rows([("Infinite values", numeric["infinite_count"])]))
         parts.append(_rows([(k, v) for k, v in (numeric.get("percentiles") or {}).items()]))
         parts.append("</table>")
         notes = numeric.get("notes") or []
@@ -344,6 +350,7 @@ class EDAPage(Page):
         splitter = QSplitter()
         self.column_text = QTextEdit()
         self.column_text.setReadOnly(True)
+        self.column_text.document().setDocumentMargin(10)
         self.column_chart = FigureWidget()
         splitter.addWidget(self.column_text)
         splitter.addWidget(self.column_chart)
@@ -666,6 +673,7 @@ class EDAPage(Page):
                 combo.blockSignals(True)
                 combo.setCurrentText(measured[default])
                 combo.blockSignals(False)
+        self._start_with_related(first_time=previous not in columns, among=measures)
         for combo in (self.scatter_color, self.spatial_color):
             _refill(combo, [NOTHING, *groups])
         _refill(self.scatter_size, [NOTHING, *self._numeric])
@@ -811,6 +819,25 @@ class EDAPage(Page):
         self.missing_chart.load(lambda: engine.plot("missing_matrix" if matrix else "missing"))
 
     # -- correlation -----------------------------------------------------------------------
+    def _start_with_related(self, first_time: bool, among: list[str]) -> None:
+        """Open the scatter chart on the two columns that are related most: the first two of
+        the file usually have nothing to do with each other."""
+        assert self.result is not None
+        found = self.result.correlations.get("pearson")
+        if not first_time or found is None:
+            return
+        pairs = found.pairs_frame()
+        pairs = pairs[pairs["column_a"].isin(among) & pairs["column_b"].isin(among)]
+        if pairs.empty:
+            return
+        profile = self.result.profile
+        # the column with more different values is the outcome, on the vertical axis
+        x, y = sorted(pairs.iloc[0][["column_a", "column_b"]], key=lambda c: profile[c].distinct)
+        for combo, name in ((self.scatter_x, x), (self.scatter_y, y)):
+            combo.blockSignals(True)
+            combo.setCurrentText(name)
+            combo.blockSignals(False)
+
     def show_correlation(self) -> None:
         if self.result is None:
             return
@@ -850,8 +877,13 @@ class EDAPage(Page):
         pairs = _without(result.pairs_frame(), left_out) if every else strong
         threshold = engine.config.strong_correlation
         if strong.empty:
-            self.corr_status.setText(f"No strong correlations (|r| ≥ {threshold:.2f}).")
-            set_tone(self.corr_status, "success")
+            weaker = _without(result.pairs_frame(), left_out)
+            best = ""
+            if len(weaker):
+                first = weaker.iloc[0]
+                best = f" Strongest: {first.column_a} and {first.column_b} (r = {first.r:.2f})."
+            self.corr_status.setText(f"No strong correlations (|r| ≥ {threshold:.2f}).{best}")
+            set_tone(self.corr_status, None)
         else:
             positive = int((strong["r"] > 0).sum())
             self.corr_status.setText(

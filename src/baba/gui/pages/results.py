@@ -50,6 +50,8 @@ STATUS_TEXT = {
     "WARNING": ("warning", "WARNING: nothing failed, but some checks or rules need a look."),
     "FAIL": ("error", "FAIL: a check or a rule does not hold for the current data."),
 }
+#: Without rules nothing says whether the values are right, only that the cleaning was sound.
+NO_RULES = "PASS: the built-in checks hold. You have not defined rules of your own yet."
 
 
 def _change(before: float | None, after: float | None, digits: int = 0) -> str:
@@ -74,8 +76,8 @@ class ResultsPage(Page):
         self.tabs.add_view(self._findings_tab(), "Findings")
         self.columns_table = make_table_view()
         self.tabs.add_view(self.columns_table, "Columns")
-        self.operations_table = make_table_view()
-        self.features_table = make_table_view()
+        self.operations_table = make_table_view(empty="No cleaning operation has been applied yet.")
+        self.features_table = make_table_view(empty="No column has been created yet.")
         steps = QWidget()
         steps_layout = QVBoxLayout(steps)
         steps_layout.addWidget(panel(self.operations_table, title="Cleaning operations"), 1)
@@ -194,13 +196,13 @@ class ResultsPage(Page):
         results, history, features, *figures = payload
         self.results = results
         tone, text = STATUS_TEXT[results.status]
+        if results.status == "PASS" and not len(results.rules):
+            text = NO_RULES
         if not results.operations and not results.features:
             text = f"{text} Nothing has been changed yet, so before and after are the same."
         self.status.setText(text)
         set_tone(self.status, tone)
         before, after = results.before, results.after
-        remaining = len(results.issues) - len(results.by_status(RESOLVED))
-        found = len(results.issues) - len(results.by_status(NEW))
         done = [r for r in results.operations if r.status == "success"]
         self.cards.set_values(
             {
@@ -211,7 +213,7 @@ class ResultsPage(Page):
                 "Quality score": _change(
                     results.score_before.overall, results.score_after.overall, 1
                 ),
-                "Findings": _change(found, remaining),
+                "Findings": _change(results.findings_before, results.findings_after),
                 "Cleaning steps": f"{len(done):,}",
                 "Feature steps": f"{len(results.features):,}",
             }
@@ -265,7 +267,7 @@ class ResultsPage(Page):
             frame = frame[frame["status"] == self.finding_filter.currentData()]
         if frame.empty:
             frame = pd.DataFrame({"message": ["No findings of this kind."]})
-        set_frame(self.findings_table, frame)
+        set_frame(self.findings_table, frame, statistics=True)
 
     def _draw_distribution(self) -> None:
         name = self.column_combo.currentText()

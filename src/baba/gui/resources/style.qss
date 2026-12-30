@@ -41,7 +41,9 @@ QLabel#brandSub {
     color: ${text_secondary}; font-size: 8pt; background: transparent;
 }
 QFrame#sidebarRule { background: ${sidebar_rule}; border: none; max-height: 1px; }
-QLabel#sidebarFooter { color: ${sidebar_text_muted}; font-size: 8pt; background: transparent; }
+QLabel#sidebarFooter {
+    color: ${brand_on_sidebar}; font-size: 8.5pt; font-weight: 500; background: transparent;
+}
 
 QListWidget#nav {
     background: transparent; border: none; outline: none;
@@ -64,12 +66,20 @@ QLabel#chartTip {
 
 /* ---------- Page header ---------- */
 QWidget#pageHeader { background: transparent; border-bottom: 1px solid ${border}; }
-QLabel#pageTitle { font-size: 15pt; font-weight: 600; color: ${text}; background: transparent; }
+QLabel#pageTitle { font-size: 16pt; font-weight: 600; color: ${text}; background: transparent; }
 QLabel#pageSubtitle { color: ${text_secondary}; font-size: 9.5pt; background: transparent; }
 /* Small grey note at the top right of a page header (Import: local processing). */
 QLabel#pageNote {
     color: ${text_secondary}; font-size: 9pt; background: transparent; padding-top: 4px;
 }
+/* The way on to the next page of a session, at the right of the page header. */
+QPushButton#flow {
+    color: ${link}; background: transparent; border: 1px solid transparent; font-weight: 600;
+    padding: 4px 10px;
+}
+QPushButton#flow:hover { background: ${accent_bg}; border-color: ${accent_border}; }
+QPushButton#flow:pressed { background: ${accent_hover}; }
+QPushButton#flow:focus { border-color: ${focus}; }
 QLabel#sectionLabel { font-size: 10.5pt; font-weight: 600; color: ${text}; padding-top: 4px; }
 QLabel#sectionLabel[tone="warning"] { color: ${warning_text}; }
 QLabel#hint { color: ${text_secondary}; }
@@ -140,6 +150,25 @@ QPushButton#chip {
 QPushButton#chip:hover { border-color: ${primary}; }
 QPushButton#danger { color: ${warning_text}; border-color: ${warning}; }
 QPushButton#danger:hover { background: ${warning_soft}; }
+/* Takes something off a list: filled with a soft orange, so it is not missed. */
+QPushButton#remove {
+    color: ${warning_text}; background: ${warning_soft}; border: 1px solid ${warning};
+    font-weight: 600;
+}
+QPushButton#remove:hover { background: ${warning_hover}; }
+QPushButton#remove:focus { border: 1px solid ${focus}; }
+/* The tools of a page (Cleaning, Validation): sky blue like the tabs, so they stand out from
+   the white surfaces around them. */
+QPushButton#accent {
+    color: ${accent_text}; background: ${accent_bg}; border: 1px solid ${accent_border};
+    font-weight: 600;
+}
+QPushButton#accent:hover { background: ${accent_hover}; border-color: ${primary}; }
+QPushButton#accent:pressed { background: ${selected}; }
+QPushButton#accent:focus { border: 1px solid ${focus}; }
+QPushButton#accent:disabled {
+    color: ${text_disabled}; background: ${bg_subtle}; border-color: ${border};
+}
 
 /* ---------- Inputs ---------- */
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
@@ -168,6 +197,9 @@ QComboBox[variant="skySubtle"] {
 QComboBox[variant="skySubtle"]:hover { background: ${picker_bg}; border-color: ${primary}; }
 QComboBox[variant="skySubtle"]:focus, QComboBox[variant="skySubtle"]:on {
     background: ${picker_bg}; border: 1px solid ${focus};
+}
+QComboBox[variant]:disabled {
+    background: ${bg_subtle}; border: 1px solid ${border}; color: ${text_disabled};
 }
 QComboBox { padding-right: 26px; }
 QComboBox::drop-down {
@@ -208,6 +240,15 @@ QCheckBox::indicator:hover, QTableView::indicator:hover, QListView::indicator:ho
 QCheckBox::indicator:checked, QTableView::indicator:checked, QListView::indicator:checked {
     background: ${primary}; border-color: ${primary}; image: url(${icon_check});
 }
+/* "Select all" below the operations: highlighted like the tools of the page. */
+QCheckBox#accent {
+    color: ${accent_text}; background: ${accent_bg}; border: 1px solid ${accent_border};
+    border-radius: 6px; padding: 5px 12px 5px 9px; font-weight: 600;
+}
+QCheckBox#accent:hover { background: ${accent_hover}; border-color: ${primary}; }
+QCheckBox#accent:disabled {
+    color: ${text_disabled}; background: ${bg_subtle}; border-color: ${border};
+}
 /* "Select all" when only some items are ticked: a dash in the same blue box. */
 QCheckBox::indicator:indeterminate {
     background: ${primary}; border-color: ${primary}; image: url(${icon_dash});
@@ -216,7 +257,7 @@ QCheckBox::indicator:indeterminate {
 /* ---------- Tables, lists, text ---------- */
 QTableView, QTableWidget, QListWidget, QTextEdit, QPlainTextEdit, QTextBrowser {
     background: ${bg_surface}; border: 1px solid ${border}; border-radius: 6px;
-    gridline-color: ${border}; alternate-background-color: ${bg_subtle};
+    gridline-color: ${grid}; alternate-background-color: ${bg_subtle};
 }
 /* The ::item rule sets the padding only: a colour there would override the model's cell
    colours (e.g. the highlighting of missing values). Selection colours come from the
@@ -229,7 +270,7 @@ QTableWidget QComboBox { border-radius: 4px; padding: 1px 6px; min-height: 0; ma
 QHeaderView { background: transparent; }
 QHeaderView::section {
     background: ${bg_header}; color: ${text}; font-weight: 600; padding: 6px 10px;
-    border: none; border-bottom: 1px solid ${border_strong}; border-right: 1px solid ${border};
+    border: none; border-bottom: 1px solid ${border_strong}; border-right: 1px solid ${grid};
 }
 QHeaderView::section:vertical {
     background: ${bg_subtle}; color: ${text_secondary}; font-weight: 400;
@@ -237,23 +278,23 @@ QHeaderView::section:vertical {
 QTableCornerButton::section { background: ${bg_header}; border: none; }
 
 /* ---------- Tabs ---------- */
-/* Each tab is a separate box, so it reads as a button to switch views; the selected tab
-   is the pale sky-blue of the sidebar selection with a classic-blue outline. The view below
+/* Each tab is a separate sky-blue box, so it reads as a button to switch views and is not
+   overlooked; the selected tab is solid classic blue. The view below
    has no frame of its own: its tables, charts and cards already have one. */
 QTabWidget::pane { border: none; background: transparent; }
 QTabWidget#pageTabs > QStackedWidget > QWidget#tabPage { background: transparent; }
 QTabBar { background: transparent; }
 QTabBar::tab {
-    background: ${bg_surface}; color: ${text_secondary};
-    border: 1px solid ${border}; border-radius: 6px;
+    background: ${accent_bg}; color: ${accent_text}; font-weight: 600;
+    border: 1px solid ${accent_border}; border-radius: 6px;
     padding: 5px 14px; margin: 0px 6px 10px 0px;
 }
-QTabBar::tab:hover { color: ${text}; background: ${hover}; border-color: ${primary}; }
+QTabBar::tab:hover { background: ${accent_hover}; border-color: ${primary}; }
 QTabBar::tab:selected {
-    color: ${text}; font-weight: 600; background: ${sidebar_active}; border: 1px solid ${primary};
+    color: ${text_on_primary}; background: ${primary}; border: 1px solid ${primary};
 }
 
-/* ---------- Splitters, scrollbars, status ---------- */
+/* ---------- Splitters, scrollbars, progress ---------- */
 QSplitter::handle { background: transparent; }
 QSplitter::handle:vertical { height: 8px; }
 QSplitter::handle:horizontal { width: 8px; }
@@ -270,8 +311,11 @@ QScrollBar::handle:hover { background: ${text_disabled}; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 
-QStatusBar { background: ${bg_surface}; color: ${text_secondary}; border-top: 1px solid ${border}; }
-QStatusBar::item { border: none; }
+/* Messages and task progress, over the top right corner of a page. */
+QFrame#notice { background: ${text}; border: none; border-radius: 6px; }
+QLabel#noticeText { color: ${bg_surface}; background: transparent; }
+QFrame#notice QProgressBar::chunk { background: ${selected}; }
+QFrame#notice QProgressBar { background: ${sidebar_rule}; }
 QProgressBar {
     background: ${border}; border: none; border-radius: 3px; max-height: 6px; text-align: center;
 }
@@ -288,6 +332,74 @@ QGroupBox::title { subcontrol-origin: margin; left: 12px; color: ${text}; font-w
 QListWidget::item { padding: 4px 6px; }
 QListWidget::item:selected { background: ${selected_soft}; color: ${text}; }
 
+
+/* A list under group headings (operations, rules, topics of the guide). */
+QListWidget#grouped, QListWidget#guideContents { outline: none; padding: 4px 4px 6px 4px; }
+QListWidget#grouped::item, QListWidget#guideContents::item {
+    padding: 0px 10px; border-radius: 6px;
+}
+QListWidget#grouped::item:enabled:hover, QListWidget#guideContents::item:enabled:hover {
+    background: ${hover};
+}
+QListWidget#grouped::item:selected { background: ${selected_soft}; color: ${text}; }
+QListWidget#guideContents::item:selected {
+    background: ${primary}; color: ${text_on_primary};
+}
+
+/* ---------- Documentation ---------- */
+/* Type scale: title 21pt, heading 14pt, lead 11.5pt, text 10.5pt, small 9pt. */
+QScrollArea#guideScroll, QWidget#guidePaper, QWidget#guideColumn {
+    background: transparent; border: none;
+}
+QFrame#guideHero {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0.6, stop:0 ${sidebar}, stop:1 ${hero_end});
+    border: none; border-radius: 12px;
+}
+QLabel#guideHeroAbove { color: ${selected}; font-size: 10pt; font-weight: 600; background: transparent; }
+QLabel#guideHeroTitle { color: ${text_on_primary}; font-size: 24pt; font-weight: 600; background: transparent; }
+QLabel#guideHeroText { color: ${hero_text}; font-size: 11.5pt; background: transparent; }
+QPushButton#guideHeroButton {
+    color: ${text}; background: ${bg_surface}; border: 1px solid ${bg_surface};
+    font-size: 10pt; font-weight: 600; padding: 7px 18px;
+}
+QPushButton#guideHeroButton:hover { background: ${selected}; border-color: ${selected}; }
+QFrame#guideHeader { background: ${hover}; border: none; border-radius: 12px; }
+QLabel#guideAbove { color: ${link}; font-size: 9.5pt; font-weight: 600; background: transparent; }
+QLabel#guideTitle { font-size: 21pt; font-weight: 600; background: transparent; }
+QLabel#guideLead { color: ${text_secondary}; font-size: 11.5pt; background: transparent; }
+QLabel#guideHeading { font-size: 14pt; font-weight: 600; background: transparent; }
+QLabel#guideText { font-size: 10.5pt; background: transparent; }
+QFrame#guideTable { background: ${bg_surface}; border: 1px solid ${border}; border-radius: 8px; }
+QLabel#guideTerm, QLabel#guideMeaning {
+    font-size: 10pt; padding: 8px 14px 6px 14px; background: transparent;
+    border: none; border-bottom: 1px solid ${grid};
+}
+QLabel#guideTerm { font-weight: 600; }
+QLabel#guideTerm[place="last"], QLabel#guideMeaning[place="last"] { border-bottom: none; }
+QFrame#guideNote { background: ${info_soft}; border: none; border-radius: 10px; }
+QLabel#guideNoteTitle { color: ${accent_text}; font-size: 10pt; font-weight: 600; background: transparent; }
+QFrame#guideTile { background: ${bg_surface}; border: 1px solid ${border}; border-radius: 10px; }
+QLabel#guideTileTitle { font-size: 11.5pt; font-weight: 600; background: transparent; }
+QLabel#guideTileText { color: ${text_secondary}; font-size: 10pt; background: transparent; }
+QFrame#guideRule { background: ${border}; border: none; }
+QPushButton#guideCard {
+    background: ${bg_surface}; border: 1px solid ${border}; border-radius: 10px; padding: 0px;
+}
+QPushButton#guideCard:hover { background: ${hover}; border-color: ${primary}; }
+QPushButton#guideCard:focus { border-color: ${focus}; }
+QLabel#guideCardAbove { color: ${text_secondary}; font-size: 9pt; background: transparent; }
+QLabel#guideCardTitle { color: ${link}; font-size: 10.5pt; font-weight: 600; background: transparent; }
+QLabel#guideCardArrow { color: ${link}; font-size: 17pt; background: transparent; }
+QLabel#guideOutlineTitle { font-size: 9.5pt; font-weight: 600; background: transparent; padding-left: 10px; }
+QPushButton#guideJump {
+    background: transparent; border: none; border-left: 2px solid ${border}; border-radius: 0px;
+    padding: 0px;
+}
+QPushButton#guideJump:hover { background: ${hover}; border-left-color: ${accent_border}; }
+QPushButton#guideJump:checked { border-left-color: ${primary}; }
+QPushButton#guideJump:focus { background: ${hover}; }
+QLabel#guideJumpText { color: ${text_secondary}; font-size: 9pt; background: transparent; }
+QLabel#guideJumpText[reading="true"] { color: ${link}; font-weight: 600; }
 
 /* ---------- About page ---------- */
 QScrollArea#pageScroll, QWidget#pageContent, QScrollArea#aboutScroll, QWidget#aboutContent { background: transparent; border: none; }

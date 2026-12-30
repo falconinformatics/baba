@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
@@ -30,6 +31,7 @@ from baba.gui.state import AppState
 from baba.gui.widgets import (
     FigureWidget,
     PageTabs,
+    fit_rows,
     make_table_view,
     set_frame,
     set_tone,
@@ -37,6 +39,7 @@ from baba.gui.widgets import (
 )
 from baba.quality.checks import SEVERITY_ORDER, QualityIssue, QualityReport
 from baba.quality.keys import UNIQUE
+from baba.quality.keys import WITHOUT_DUPLICATES as NO_REPEATS
 from baba.quality.score import ROW_CHECKS, QualityScore
 from baba.theme import SEVERITY_COLORS, TOKENS
 
@@ -51,6 +54,10 @@ HEADERS = [
 ]
 #: Affected records listed below a finding.
 MAX_ROWS_SHOWN = 500
+#: Columns in the heat map: those with the lowest quality.
+HEATMAP_COLUMNS = 14
+#: Charts shrink to this height before anything has to be scrolled.
+CHART_MIN_HEIGHT = 150
 ALL = "All"
 SEVERITY_COLUMN = 0
 
@@ -129,6 +136,7 @@ class QualityPage(Page):
         self.table.itemSelectionChanged.connect(self._show_detail)
         self.detail = QTextEdit()
         self.detail.setReadOnly(True)
+        self.detail.document().setDocumentMargin(12)
         self.records = make_table_view()
         self.records.hide()
         splitter.addWidget(self.table)
@@ -147,18 +155,20 @@ class QualityPage(Page):
         self.score_chart = FigureWidget()
         self.radar_chart = FigureWidget()
         for chart in (self.score_chart, self.radar_chart):
-            chart.setMinimumHeight(220)
+            chart.setMinimumHeight(CHART_MIN_HEIGHT)  # the page fits the window
         self.score_chart.mark_clicked.connect(self.filter_dimension)
         row = QHBoxLayout()
         row.addWidget(self.score_chart, 3)
         row.addWidget(self.radar_chart, 2)
-        layout.addLayout(row, 3)
-        layout.addWidget(self.score_table, 2)
+        layout.addLayout(row, 1)
+        layout.addWidget(self.score_table, 1)  # up to its last row (see fit_rows)
         return page
 
     def _charts_tab(self) -> QWidget:
-        page = QWidget()
-        grid = QGridLayout(page)
+        content = QWidget()
+        content.setObjectName("pageContent")
+        grid = QGridLayout(content)
+        grid.setContentsMargins(0, 0, 0, 0)
         self.severity_chart, self.dimension_chart = FigureWidget(), FigureWidget()
         self.heatmap, self.scatter_chart = FigureWidget(), FigureWidget()
         self.severity_chart.mark_clicked.connect(
@@ -169,10 +179,20 @@ class QualityPage(Page):
             chart.mark_clicked.connect(lambda name: self._filter(self.column_filter, name))
         charts_ = (self.severity_chart, self.dimension_chart, self.heatmap, self.scatter_chart)
         for i, chart in enumerate(charts_):
-            chart.setMinimumHeight(180 if i < 2 else 260)
+            chart.setMinimumHeight(CHART_MIN_HEIGHT)
             grid.addWidget(chart, i // 2, i % 2)
             grid.setColumnStretch(i % 2, 1)
             grid.setRowStretch(i // 2, 2 + i // 2)
+        # only these charts scroll in a low window, not the page with its buttons
+        scroll = QScrollArea()
+        scroll.setObjectName("pageScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(content)
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.addWidget(scroll)
         return page
 
     def _keys_tab(self) -> QWidget:
@@ -205,7 +225,7 @@ class QualityPage(Page):
                     charts.score_radar(score),
                     charts.issues_by_severity(report),
                     charts.issues_by_dimension(report),
-                    charts.column_heatmap(score, limit=14),
+                    charts.column_heatmap(score, limit=HEATMAP_COLUMNS),
                     charts.completeness_validity(score),
                 ],
             )
@@ -226,18 +246,23 @@ class QualityPage(Page):
         for widget, figure in zip(widgets, figures, strict=True):
             widget.set_figure(figure)
         set_frame(self.score_table, score.to_frame(), statistics=True)
-        # one readable line per column, however small the window (the page scrolls)
-        self.heatmap.setMinimumHeight(max(260, 22 * min(len(score.columns), 30) + 90))
+        fit_rows(self.score_table)
+        # one readable line per column that is drawn, however small the window
+        drawn = min(len(score.columns), HEATMAP_COLUMNS)
+        self.heatmap.setMinimumHeight(max(200, 20 * drawn + 80))
         for described in (self.score_chart, self.score_table):
             described.setToolTip(score.method)
-        set_frame(self.keys_table, keys)
-        complete = keys["verdict"].eq(UNIQUE)
-        self.keys_status.setText(
-            f"{int(complete.sum())} column(s) or pair(s) identify every record."
-            if complete.any()
-            else "No column, and no pair of columns that was tried, identifies every record."
-        )
-        set_tone(self.keys_status, "success" if complete.any() else None)
+        set_frame(self.keys_table, keys, statistics=True)
+        complete, after = (keys[keys["verdict"] == v]["columns"] for v in (UNIQUE, NO_REPEATS))
+        if len(complete):
+            text = f"{len(complete)} column(s) or pair(s) identify every record."
+        elif len(after):
+            names = " and ".join(after[:2])
+            text = f"{names} will identify every record once the exact duplicate rows are removed."
+        else:
+            text = "No column, and no pair of columns that was tried, identifies every record."
+        self.keys_status.setText(text)
+        set_tone(self.keys_status, "success" if len(complete) else None)
         self._refill(self.dimension_filter, sorted(report.by_dimension()))
         self._refill(self.column_filter, self.engine.columns)
         self._fill_findings(report)
@@ -260,8 +285,9 @@ class QualityPage(Page):
             if len(report)
             else f"{scored}No data quality issues detected."
         )
-        serious = bool(counts.get("high") or counts.get("medium"))
-        set_tone(self.summary, "warning" if serious else "success" if not len(report) else None)
+        # The colour follows the worst finding: only a high one is alarming
+        tone = "warning" if counts.get("high") else None if len(report) else "success"
+        set_tone(self.summary, tone)
         self.table.setRowCount(len(report))
         for row, issue in enumerate(report.issues):
             values = [

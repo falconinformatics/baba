@@ -98,7 +98,7 @@ baba
 
 or with `python -m baba`. `baba data.csv` opens a file on start-up, and `baba --version` prints the version.
 
-The sidebar follows a typical session: **Import** a file, get an **Overview**, browse it in the **Explorer**, **Analyze** distributions, correlations and outliers, review the findings of the **Quality Inspection**, run **Cleaning** (safe operations pre-selected, everything else waiting for approval), check your rules under **Quality Assurance & Validation**, derive new columns with **Feature Engineering**, compare the **Results** with the original, put together a **Report** and **Export** the data, the logs or the complete project.
+The sidebar follows a typical session: **Import** a file, get an **Overview**, browse it in the **Explorer**, **Analyze** distributions, correlations and outliers, review the findings of the **Quality Inspection**, run **Cleaning** (safe operations pre-selected, everything else waiting for approval), check your rules under **Quality Assurance & Validation**, derive new columns with **Feature Engineering**, compare the **Results** with the original, put together a **Report** and **Export** the data, the logs or the complete project. The **Documentation** page explains every task step by step and works offline.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-overview.png" alt="The Overview page with dataset metrics and charts" width="860">
@@ -118,6 +118,10 @@ The sidebar follows a typical session: **Import** a file, get an **Overview**, b
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-validation.png" alt="The Quality Assurance and Validation page with validation rules and their results" width="860">
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/falconinformatics/baba/main/docs/images/baba-documentation.png" alt="The Documentation page with its topics, search and step-by-step instructions" width="860">
 </p>
 
 The [desktop application guide](https://github.com/falconinformatics/baba/blob/main/docs/gui-guide.md) describes every page and option.

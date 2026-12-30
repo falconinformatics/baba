@@ -35,7 +35,7 @@ COMPACT_BELOW = 940
 PRODUCT_ICON_SIZE = LOGO_WIDTH
 #: Card padding and the gap between cards: roomy enough that the three cards fill the
 #: page at the default window size instead of leaving a wide empty band below them.
-CARD_MARGINS = (22, 14, 22, 14)
+CARD_MARGINS = (22, 16, 22, 16)
 CARD_GAP = 12
 #: Line height of the product description, in percent of the font size.
 DESCRIPTION_LINE_HEIGHT = 120

@@ -76,6 +76,7 @@ TOKENS: dict[str, str] = {
     "bg_header": mix(GREY, WHITE, 0.45),  # table headers
     "border": GREY,
     "border_strong": mix(GREY, NAVY, 0.14),
+    "grid": mix(GREY, WHITE, 0.4),  # lines within a table: quieter than its frame
     # Text
     "text": NAVY,
     "text_secondary": mix(NAVY, WHITE, 0.36),
@@ -94,6 +95,14 @@ TOKENS: dict[str, str] = {
     # Column / method pickers (sky blue, Analyze > Scatter)
     "picker_bg": mix(SKY, WHITE, 0.45),
     "picker_border": BLUE,
+    # Tabs and page tools: sky blue with blue text, so they are not overlooked
+    "accent_bg": mix(SKY, WHITE, 0.5),
+    "accent_hover": mix(SKY, WHITE, 0.2),
+    "accent_border": mix(BLUE, WHITE, 0.35),
+    "accent_text": mix(BLUE, NAVY, 0.45),
+    # The banner of the guide runs from the navy of the sidebar to this blue
+    "hero_end": mix(BLUE, NAVY, 0.3),
+    "hero_text": mix(SKY, WHITE, 0.55),
     # Window title bar (Windows): light grey with a soft top-to-bottom sheen
     "title_bar_top": mix(GREY, WHITE, 0.72),
     "title_bar_bottom": mix(GREY, WHITE, 0.2),
@@ -117,6 +126,7 @@ TOKENS: dict[str, str] = {
     "warning": ORANGE,
     "warning_text": mix(ORANGE, NAVY, 0.18),
     "warning_soft": mix(ORANGE, WHITE, 0.88),
+    "warning_hover": mix(ORANGE, WHITE, 0.8),
     "success": SUCCESS,
     "success_soft": SUCCESS_SOFT,
     # Action buttons (Run validation, Plot, Run ... operations, Export

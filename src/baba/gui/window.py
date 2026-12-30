@@ -1,7 +1,8 @@
-"""Main window: sidebar navigation, page stack, status bar."""
+"""Main window: sidebar navigation, page stack, messages."""
 
 from __future__ import annotations
 
+from functools import partial
 from importlib import resources
 from string import Template
 
@@ -31,11 +32,9 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QListWidget,
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
-    QProgressBar,
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
@@ -57,8 +56,10 @@ from baba.gui.pages import PAGE_CLASSES, HomePage
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
 from baba.gui.titlebar import TITLE_BAR_ICON, TitleBar, WindowsFrame, native_frame_supported
-from baba.gui.widgets import force_plain_text, show_message
+from baba.gui.widgets import Notice, force_plain_text, show_message
 from baba.gui.widgets.brand import png_pixmap, svg_pixmap
+from baba.gui.widgets.motion import crossfade
+from baba.gui.widgets.nav import NavList
 from baba.theme import FONT_STACK, TOKENS, qss_tokens
 
 RESOURCES = "baba.gui.resources"
@@ -269,7 +270,7 @@ class MainWindow(QMainWindow):
             label.setObjectName("brandTagline")
             label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             brand_layout.addWidget(label)
-        self.nav = QListWidget()
+        self.nav = NavList()
         self.nav.setObjectName("nav")
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav.setAccessibleName("Navigation")
@@ -318,29 +319,31 @@ class MainWindow(QMainWindow):
                 item.setIcon(nav_icon(page.nav_icon, self.devicePixelRatioF()))
             item.setToolTip(page.subtitle)
             self.nav.addItem(item)
+        self._link_pages()
         self._fit_nav_rows()
         self.nav.currentRowChanged.connect(self._navigate)
         force_plain_text(self)  # data-derived text is never interpreted as HTML
 
-        self.progress = QProgressBar()
-        self.progress.setRange(0, 0)
-        self.progress.setMaximumWidth(180)
-        self.progress.setTextVisible(False)
-        self.progress.setVisible(False)
-        self.busy_label = QLabel()
-        self.statusBar().addPermanentWidget(self.busy_label)
-        self.statusBar().addPermanentWidget(self.progress)
-        # No standing "load a dataset" hint: the Import page says what to do. The bar only
-        # shows short-lived messages (loaded, saved, cleaning finished) and task progress.
+        # Short-lived messages (loaded, saved, cleaning finished) and task progress lie over the
+        # page for a moment. There is no status bar: it would keep an empty strip at the bottom.
+        self.notice = Notice(self.page_scroll)
 
         self.state.tasks.busy_changed.connect(self._busy)
         self.state.error.connect(self._error)
         self.state.open_page.connect(self._open_page)
-        self.state.message.connect(lambda m: self.statusBar().showMessage(m, 8000))
+        self.state.message.connect(self.notice.show_message)
         self.state.dataset_loaded.connect(self._update_nav)
         self.state.data_changed.connect(self._data_changed)
         self._update_nav()
         self.nav.setCurrentRow(0)
+
+    def _link_pages(self) -> None:
+        """The working pages follow each other in the order of a session."""
+        steps = [row for row, page in enumerate(self.pages) if page.requires_data]
+        for row, following in zip([0, *steps], steps, strict=False):
+            page = self.pages[following]
+            go = partial(self.nav.setCurrentRow, following)
+            self.pages[row].set_next(page.nav_title or page.title, go)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self.nav.viewport() and event.type() == QEvent.Type.Resize:
@@ -437,6 +440,10 @@ class MainWindow(QMainWindow):
         if page.requires_data and not self.state.has_data:
             self.nav.setCurrentRow(0)
             return
+        crossfade(self.page_scroll, lambda: self._display(page))
+        self.notice.raise_()
+
+    def _display(self, page: Page) -> None:
         self.stack.setCurrentWidget(page)
         for bar in (self.page_scroll.verticalScrollBar(), self.page_scroll.horizontalScrollBar()):
             bar.setValue(0)
@@ -461,8 +468,7 @@ class MainWindow(QMainWindow):
             current.on_show()
 
     def _busy(self, busy: bool, label: str) -> None:
-        self.progress.setVisible(busy)
-        self.busy_label.setText(f"{label}…" if busy else "")
+        self.notice.set_task(label if busy else "")
         self.nav.setEnabled(not busy)
         if not busy:
             # A data change requested while busy is applied now.

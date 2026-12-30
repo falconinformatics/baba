@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from baba.engine import BABA
 from baba.gui.state import AppState
@@ -44,23 +45,25 @@ class Page(QWidget):
         heading.setObjectName("pageTitle")
         heading.setAccessibleName(self.title)
         icon = self.heading_icon()
-        if icon is None and not self.header_note:
-            header_layout.addWidget(heading)
-        else:
-            row = QHBoxLayout()
-            row.setSpacing(10)
-            if icon is not None:
-                row.addWidget(icon, 0, Qt.AlignmentFlag.AlignVCenter)
-            row.addWidget(heading, 0, Qt.AlignmentFlag.AlignVCenter)
-            row.addStretch(1)
-            if self.header_note:
-                self.note_label = QLabel(self.header_note)
-                self.note_label.setObjectName("pageNote")
-                self.note_label.setAlignment(
-                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop
-                )
-                row.addWidget(self.note_label, 0, Qt.AlignmentFlag.AlignTop)
-            header_layout.addLayout(row)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        if icon is not None:
+            row.addWidget(icon, 0, Qt.AlignmentFlag.AlignVCenter)
+        row.addWidget(heading, 0, Qt.AlignmentFlag.AlignVCenter)
+        row.addStretch(1)
+        if self.header_note:
+            self.note_label = QLabel(self.header_note)
+            self.note_label.setObjectName("pageNote")
+            self.note_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+            row.addWidget(self.note_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        # The way through a session: every working page offers the one that follows it.
+        self.flow_button = QPushButton()
+        self.flow_button.setObjectName("flow")
+        self.flow_button.hide()
+        self.flow_button.clicked.connect(self._flow_clicked)
+        self._go_next: Callable[[], None] | None = None
+        row.addWidget(self.flow_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        header_layout.addLayout(row)
         if self.subtitle and self.show_subtitle:
             sub = QLabel(self.subtitle)
             sub.setObjectName("pageSubtitle")
@@ -68,6 +71,17 @@ class Page(QWidget):
             header_layout.addWidget(sub)
         self.layout_.addWidget(header)
         state.dataset_loaded.connect(self._on_dataset_loaded)
+
+    def set_next(self, name: str, go: Callable[[], None]) -> None:
+        """Offer the page ``name`` in the header, once there is data to go on with."""
+        self.flow_button.setText(f"Next: {name}  \u203a".replace("&", "&&"))
+        self.flow_button.setToolTip("Go on to the next step of the session")
+        self._go_next = go
+        self.state.dataset_loaded.connect(lambda: self.flow_button.setVisible(self.state.has_data))
+
+    def _flow_clicked(self) -> None:
+        if self._go_next is not None:
+            self._go_next()
 
     def heading_icon(self) -> QWidget | None:
         """Optional small icon shown before the page title."""

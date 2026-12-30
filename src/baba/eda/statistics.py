@@ -135,7 +135,8 @@ class NumericStats:
     zeros: int = 0
     negatives: int = 0
     notes: list[str] = field(default_factory=list)
-    #: Coefficient of variation: ``std / |mean|`` (``None`` when the mean is zero).
+    #: Coefficient of variation: ``std / |mean|``, or ``None`` when the mean is zero
+    #: or only rounding error.
     cv: float | None = None
     #: ``{"p1": ..., "p5": ..., "p10": ..., "p90": ..., "p95": ..., "p99": ...}``
     percentiles: dict[str, float | None] = field(default_factory=dict)
@@ -239,7 +240,9 @@ def _fill_numeric(result: NumericStats, values: np.ndarray, n: int, config: BABA
         result.std = _num(values.std(ddof=1))
     else:
         result.notes.append(f"Standard deviation needs at least {config.min_obs_std} observations.")
-    if result.std is not None and result.mean:
+    # A mean that is only the rounding error of a sum around zero is no measure to divide by.
+    rounding = 8 * np.finfo(float).eps * float(np.abs(values).max())
+    if result.std is not None and result.mean and abs(result.mean) > rounding:
         result.cv = _num(result.std / abs(result.mean))
     if constant:
         result.notes.append("Constant column: shape statistics are undefined.")

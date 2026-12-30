@@ -219,17 +219,15 @@ def _risky_mask(series: pd.Series) -> pd.Series:
         return pd.Series(False, index=series.index)
     values = series.astype(object)
     mask = np.zeros(len(values), dtype=bool)
-    try:
-        first = values.str[:1]
-    except AttributeError:  # the column holds no text at all
-        return pd.Series(mask, index=series.index)
+    # Only text can be a formula; a list in a cell is not looked at.
+    first = [v[:1] if isinstance(v, str) else "" for v in values.tolist()]
     # Only values whose first character could begin a formula need the exact check; there
     # are few distinct first characters, so they are classified once each. A Python set
     # finds them: pandas' unique() would treat "\x00" as "" (it compares text only up to
     # the first NUL character) and miss a NUL-prefixed formula.
-    starts = [c for c in set(first.dropna().tolist()) if _may_start_formula(c)]
+    starts = {c for c in set(first) if _may_start_formula(c)}
     if starts:
-        candidates = first.isin(starts).to_numpy(dtype=bool)
+        candidates = np.fromiter((c in starts for c in first), dtype=bool, count=len(first))
         mask[candidates] = values[candidates].map(is_formula_risk).to_numpy(dtype=bool)
     return pd.Series(mask, index=series.index)
 

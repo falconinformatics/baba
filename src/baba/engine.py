@@ -782,6 +782,7 @@ class BABA:
         """Before/after summary of the whole session, computed from the actual data."""
 
         def compute() -> SessionResults:
+            found, left = self.check_quality("original"), self.check_quality()
             results = SessionResults(
                 before=self.overview("original"),
                 after=self.overview(),
@@ -789,10 +790,12 @@ class BABA:
                 rules=self.validate_rules(),
                 score_before=self.quality_score("original"),
                 score_after=self.quality_score(),
-                issues=compare_issues(self.check_quality("original"), self.check_quality()),
+                issues=compare_issues(found, left),
                 operations=self._history.records,
                 features=self.feature_history,
                 observations=[],
+                findings_before=len(found),
+                findings_after=len(left),
             )
             results.observations = observe(results)
             return results
@@ -950,8 +953,9 @@ class BABA:
         )
 
     def report_title(self) -> str:
+        """The title used when none is given: the name of the file, then "Report"."""
         path = self._state.source.path
-        return f"Data analysis report - {Path(path).name}" if path else "Data analysis report"
+        return f"{Path(path).stem} Report" if path else "Data analysis report"
 
     def export_validation_report(
         self,

@@ -52,6 +52,14 @@ def test_report_is_the_users_document_without_a_brand(
     engine = BABA(data=messy_df)
     html = Path(engine.generate_report(tmp_path / "r.html")).read_text("utf-8")
     assert "<h1>Data analysis report</h1>" in html
+    path = tmp_path / "shop sales.csv"
+    messy_df.to_csv(path, index=False)
+    of_file = BABA(path)
+    assert of_file.report_title() == "shop sales Report"
+    for text in (of_file.render_report(), of_file.render_report(simple=True)):
+        band = text[text.index("<body>") : text.index("<section")]
+        assert "shop sales Report" in band and "Generated: " in band
+        assert "Rows" not in band and "Columns" not in band  # they stand in the sections
     for text in (html, engine.render_report(simple=True)):
         words = re.sub(r"base64,[^\"]*", "", text)
         assert "baba" not in words.casefold() and "<svg" not in words

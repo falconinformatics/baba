@@ -36,6 +36,12 @@ class AppState(QObject):
         self.dataset_loaded.emit()
         self.data_changed.emit()
 
+    def clear(self) -> None:
+        """Close the dataset; the pages that need one are locked again."""
+        self.engine = None
+        self.dataset_loaded.emit()
+        self.data_changed.emit()
+
     def go(self, page: str, **target: Any) -> None:
         """Open another page, e.g. ``go("EDAPage", column="age")``."""
         self.open_page.emit(page, target)

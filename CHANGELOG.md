@@ -2,6 +2,61 @@
 
 All notable changes to Baba are recorded here.
 
+## 0.9.15
+
+Release date: 30 December 2026.
+
+**Added**
+
+- A **Documentation** page: the user guide inside the application, with steps for every task, a
+  search, a list of the sections of a topic and buttons that open the page concerned. It works offline.
+- Import: **Clear** closes the data and returns to an empty page. It asks first when changes would be
+  lost.
+- A link such as “Next: Overview” at the right of the page title leads to the page that usually follows.
+- Pages, views and charts fade into each other. Nothing moves when animations are switched off in Windows.
+- Candidate keys: a column that identifies every record once exact duplicate rows are removed is
+  now named as such.
+
+**Changed**
+
+- Messages and the progress of a task appear for a moment at the top right; the status bar is gone.
+- The title of a report starts as the name of the file followed by “Report”. The band at the top of a
+  report shows the title and the time it was generated; the numbers of rows and columns are in the report.
+- Candidate keys leave out measured amounts (numbers with decimals).
+- `map_categories` refuses a column without text instead of doing nothing (use `replace_values`).
+- A validation rule whose minimum is greater than its maximum is reported as not checkable instead of
+  failing every record.
+- The recommendations for numbers and dates stored as text say that the conversion stops at unreadable
+  values unless `errors` is `"coerce"`; that is what it always did.
+
+**Fixed**
+
+- Histograms, pair plots, the HTML/PDF report and the project export failed (with older NumPy
+  versions: asked for more memory than exists) when a column held very large numbers that are close
+  to each other, such as 19-digit identifiers, or decimals in an extremely narrow range.
+- A scatter chart of numbers near the largest possible float failed; it now says why it cannot be drawn.
+- Exporting data with lists in its cells failed.
+- The quality score failed for a column of intervals.
+- Number columns stored as Python objects were offered median, mean and outlier steps that then
+  always failed.
+- Title case wrote "It'S" and "3Rd"; it now writes "It's" and "3rd".
+- `map_categories` reported a failed check after swapping values or chaining replacements, although
+  the data was right.
+- Mean and median imputation rounded whole numbers beyond 2^53.
+- A column whose mean is zero except for rounding error, such as a standardised one, got a
+  meaningless, huge coefficient of variation; it has none.
+- After a second file could not be opened, Import still named the first one.
+
+**Improved**
+
+- Histograms of whole numbers: every bar covers equally many numbers, so no gaps or peaks appear that
+  are not in the data.
+- Scatter charts: where many rows share a dot, larger dots stand for more rows. Analyze opens the chart
+  on the two columns that are related most.
+- Import shows the file details on one or two lines, which leaves more room for the preview.
+- Results also counts findings the way Quality Inspection does.
+- Feature Engineering explains the target and split settings next to their fields.
+
 ## 0.9.1
 
 Release date: 27 December 2026.

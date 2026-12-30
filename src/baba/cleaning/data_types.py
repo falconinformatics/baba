@@ -14,6 +14,7 @@ from baba.cleaning.base import (
     APPROVAL,
     MAX_EXACT_FLOAT_INT,
     OperationOutcome,
+    as_numeric,
     blank_where,
     check_columns,
     column_outcome,
@@ -311,11 +312,7 @@ def treat_outliers(
     warnings: list[str] = []
     remove = pd.Series(False, index=df.index)
     for col in cols:
-        series = df[col]
-        require(
-            ptypes.is_numeric_dtype(series.dtype) and not ptypes.is_bool_dtype(series.dtype),
-            f"Column {col!r} is not numeric.",
-        )
+        series = as_numeric(df[col], col)
         values = series.astype("float64")
         bounds = outlier_bounds(values.dropna(), method, config or DEFAULT_CONFIG)  # type: ignore[arg-type]
         if isinstance(bounds, str):

@@ -10,7 +10,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
-    QFormLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -49,6 +48,7 @@ from baba.gui.state import AppState
 from baba.gui.widgets import (
     FigureWidget,
     PageTabs,
+    WrappedLabel,
     confirm,
     hint_label,
     make_table_view,
@@ -230,23 +230,43 @@ class FeaturesPage(Page):
     def _modeling_tab(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        form = QFormLayout()
+        intro = hint_label(
+            "Both settings are optional. Choose them before you create columns if the data will "
+            "be used to train a model."
+        )
+        layout.addWidget(intro)
         self.target = QComboBox()
         self.split_column = QComboBox()
-        for combo in (self.target, self.split_column):
+        cards = QHBoxLayout()
+        cards.setSpacing(12)
+        for title, combo, about in (
+            (
+                "Target column",
+                self.target,
+                "The column a model will predict later. You are warned when a new column would "
+                "give the answer away.",
+            ),
+            (
+                "Column that marks the split",
+                self.split_column,
+                "Tells training rows from test rows. Whatever is learned from the data (a mean, "
+                "bin edges, the order of categories) is then learned from the training rows only.",
+            ),
+        ):
             combo.setProperty("variant", "skySubtle")
-        self.target.setToolTip(
-            "Optional: the column a model will predict later. You are warned when a feature "
-            "would give the answer away."
-        )
-        self.split_column.setToolTip(
-            "Optional: everything that is learned from the data (a mean, bin edges, category "
-            "order) is then learned from the training rows only."
-        )
+            combo.setAccessibleName(title)
+            combo.setToolTip(about)
+            text = WrappedLabel()
+            text.setObjectName("hint")
+            text.setText(about)
+            text.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+            card = panel(combo, text, title=title)
+            inner = card.layout()
+            assert isinstance(inner, QVBoxLayout)
+            inner.addStretch(1)  # titles and fields line up whatever the length of the texts
+            cards.addWidget(card, 1)
+        layout.addLayout(cards)
         self.split_column.currentTextChanged.connect(lambda _: self._fill_split_values())
-        form.addRow("Target column", self.target)
-        form.addRow("Column that marks the split", self.split_column)
-        layout.addLayout(form)
         self.train_values = ColumnPicker()
         self.train_values.search.setPlaceholderText("Find a value…")
         self.split_box = panel(self.train_values, title="Values of the training rows")

@@ -7,7 +7,8 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -25,6 +26,7 @@ from PySide6.QtWidgets import (
 
 from baba.exceptions import BABAError
 from baba.features import FeatureSpec
+from baba.theme import TOKENS
 
 #: How the value of a parameter is typed. Everything not listed is "auto": a number if it
 #: looks like one, otherwise text.
@@ -430,6 +432,10 @@ class ColumnPicker(QWidget):
         self.changed.emit()
 
 
+#: Heights in an :class:`OperationList`; a group heading has some room above it.
+ROW_HEIGHT, HEADING_HEIGHT = 29, 40
+
+
 class OperationList(QWidget):
     """A searchable list of operations under group headings."""
 
@@ -437,33 +443,46 @@ class OperationList(QWidget):
     chosen = Signal(str)
 
     def __init__(
-        self, items: Iterable[tuple[str, str, str, str]], parent: QWidget | None = None
+        self,
+        items: Iterable[tuple[str, str, str, str]],
+        parent: QWidget | None = None,
+        *,
+        find: str = "Find an operation…",
+        name: str = "Operations",
+        words: Mapping[str, str] | None = None,
     ) -> None:
-        """``items``: (group, name, label, description) in the order to list them."""
+        """``items``: (group, name, label, description) in the order to list them. ``words``
+        holds further text by name that the search looks through."""
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Find an operation…")
+        self.search.setPlaceholderText(find)
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         layout.addWidget(self.search)
         self.list = QListWidget()
-        self.list.setAccessibleName("Operations")
+        self.list.setObjectName("grouped")
+        self.list.setAccessibleName(name)
         layout.addWidget(self.list, 1)
+        self._words = dict(words or {})
         group = None
-        for heading, name, label, description in items:
+        for heading, key, label, description in items:
             if heading != group:
                 group = heading
                 item = QListWidgetItem(heading)
                 font = item.font()
                 font.setBold(True)
                 item.setFont(font)
-                item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                item.setForeground(QColor(TOKENS["accent_text"]))
+                item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
+                item.setSizeHint(QSize(0, HEADING_HEIGHT if self.list.count() else ROW_HEIGHT))
+                item.setFlags(Qt.ItemFlag.NoItemFlags)
                 self.list.addItem(item)
             item = QListWidgetItem(f"    {label}")
-            item.setData(Qt.ItemDataRole.UserRole, name)
+            item.setSizeHint(QSize(0, ROW_HEIGHT))
+            item.setData(Qt.ItemDataRole.UserRole, key)
             item.setToolTip(description)
             self.list.addItem(item)
         self.list.currentItemChanged.connect(self._changed)
@@ -482,18 +501,29 @@ class OperationList(QWidget):
             if self.list.item(i).data(Qt.ItemDataRole.UserRole) == name:
                 self.list.setCurrentRow(i)
 
-    def _filter(self, text: str) -> None:
-        needle = text.strip().casefold()
+    def visible(self) -> list[str]:
+        """Names of the operations that the search shows."""
+        items = (self.list.item(i) for i in range(self.list.count()))
+        return [
+            str(item.data(Qt.ItemDataRole.UserRole))
+            for item in items
+            if item.data(Qt.ItemDataRole.UserRole) and not item.isHidden()
+        ]
+
+    def _filter(self, search: str) -> None:
+        needle = search.strip().casefold()
         heading: QListWidgetItem | None = None
         shown = False
         for i in range(self.list.count()):
             item = self.list.item(i)
-            if item.data(Qt.ItemDataRole.UserRole) is None:
+            key = item.data(Qt.ItemDataRole.UserRole)
+            if key is None:
                 if heading is not None:
                     heading.setHidden(not shown)
                 heading, shown = item, False
                 continue
-            match = needle in f"{item.text()} {item.toolTip()}".casefold()
+            text = f"{item.text()} {item.toolTip()} {self._words.get(key, '')}"
+            match = needle in text.casefold()
             item.setHidden(not match)
             shown = shown or match
         if heading is not None:

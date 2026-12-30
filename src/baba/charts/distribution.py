@@ -58,7 +58,7 @@ def density(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
     if problem or curve is None:
         return message(fig, problem or f"{name}: a density needs at least two different values")
     ax = fig.add_subplot()
-    bins = min(len(np.histogram_bin_edges(values, bins="auto")) - 1, config.histogram_max_bins)
+    bins = viz.histogram_edges(values, config.histogram_max_bins).tolist()
     _, edges, bars = ax.hist(
         values,
         bins=bins,
@@ -72,8 +72,8 @@ def density(series: pd.Series, config: BABAConfig = DEFAULT_CONFIG) -> Figure:
     tag_bars(
         bars,
         [
-            f"{format_statistic(a)} to {format_statistic(b)}\n{int(c):,} values"
-            for a, b, c in zip(edges[:-1], edges[1:], counts, strict=True)
+            f"{text}\n{int(c):,} values"
+            for text, c in zip(viz.bin_texts(edges, viz.are_whole(values)), counts, strict=True)
         ],
     )
     ax.plot(*curve, color=viz.PRIMARY, linewidth=2, label="Density estimate")

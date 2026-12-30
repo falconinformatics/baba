@@ -40,6 +40,7 @@ from baba.exceptions import BABAError, CleaningError
 from baba.gui.pages.base import Page
 from baba.gui.state import AppState
 from baba.gui.widgets import (
+    BoxedCheckBox,
     WrappedLabel,
     confirm,
     hint_label,
@@ -275,6 +276,7 @@ class AddOperationDialog(QDialog):
             remove = buttons.addButton(
                 "Remove from the plan", QDialogButtonBox.ButtonRole.DestructiveRole
             )
+            remove.setObjectName("remove")
             remove.clicked.connect(lambda: self.done(self.REMOVE))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -370,10 +372,11 @@ class CleaningPage(Page):
             "Discard all cleaning and feature engineering and their history"
         )
         self.reset_button.clicked.connect(self.reset_data)
-        top.addWidget(self.generate_button)
-        top.addWidget(self.add_button)
-        for button in (self.save_button, self.load_button):
+        tools = (self.generate_button, self.add_button, self.save_button, self.load_button)
+        for button in tools:
             top.addWidget(button)
+        for button in (*tools, self.edit_button):
+            button.setObjectName("accent")
         top.addStretch(1)
         top.addWidget(self.undo_button)
         top.addWidget(self.reset_button)
@@ -428,7 +431,7 @@ class CleaningPage(Page):
         approval_layout.addWidget(self.approval_table, 1)
         # Ticks or clears every Approve box at once. It only changes the ticks: nothing
         # runs until "Run safe + approved operations" is clicked and confirmed.
-        self.approve_all = QCheckBox("Select all")
+        self.approve_all = BoxedCheckBox("Select all")
         self.approve_all.setTristate(True)
         self.approve_all.setToolTip(
             "Tick or clear every Approve box. Nothing runs until you click "

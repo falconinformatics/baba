@@ -50,11 +50,12 @@ html{{scroll-behavior:smooth}}
 body{{font-family:{FONT_STACK};margin:0;color:{t["text"]};background:{t["bg_app"]};
 font-size:14px;line-height:1.55;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 header{{background:linear-gradient(115deg,{NAVY} 35%,{BLUE});color:{t["bg_surface"]};
-padding:44px 24px 40px;text-align:center}}
-header h1{{margin:0 auto 14px;font-size:30px;font-weight:600;line-height:1.25;max-width:900px;
+padding:36px 28px}}
+header .band{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;
+gap:10px 32px;max-width:1362px;margin:0 auto}}
+header h1{{margin:0;font-size:30px;font-weight:600;line-height:1.25;max-width:900px;
 overflow-wrap:anywhere}}
-header .facts{{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 28px;margin:0;
-font-size:13.5px;color:{t["sidebar_text"]}}}
+header .facts{{margin:0;font-size:13.5px;color:{t["sidebar_text"]}}}
 header .facts b{{color:{t["bg_surface"]};font-weight:600}}
 .page{{display:grid;grid-template-columns:230px minmax(0,1100px);gap:32px;
 justify-content:center;padding:32px 28px}}
@@ -214,18 +215,19 @@ class Html:
             return f"{value:,}"
         return esc(value)
 
-    def title(self, title: str, facts: Sequence[tuple[str, str]]) -> str:
-        """The band at the top of the report."""
+    def title(self, title: str, name: str, value: str) -> str:
+        """The band at the top of the report: its title on the left, one fact on the right."""
         if self.simple:
-            line = " &nbsp;&nbsp;&nbsp; ".join(f"{esc(k)}: {esc(v)}" for k, v in facts)
             return (
                 f'<table width="100%" cellspacing="0"><tr>'
-                f'<td class="band" align="center" bgcolor="{NAVY}">'
-                f'<h1 align="center">{esc(title)}</h1>'
-                f'<p class="facts" align="center">{line}</p></td></tr></table>'
+                f'<td class="band" valign="middle" bgcolor="{NAVY}"><h1>{esc(title)}</h1></td>'
+                f'<td class="band" width="40%" align="right" valign="middle" bgcolor="{NAVY}">'
+                f'<p class="facts" align="right">{esc(name)}: {esc(value)}</p></td></tr></table>'
             )
-        line = "".join(f"<span>{esc(k)} <b>{esc(v)}</b></span>" for k, v in facts)
-        return f'<header><h1>{esc(title)}</h1><p class="facts">{line}</p></header>'
+        return (
+            f'<header><div class="band"><h1>{esc(title)}</h1>'
+            f'<p class="facts">{esc(name)}: <b>{esc(value)}</b></p></div></header>'
+        )
 
     def section(self, number: int, key: str, title: str, body: str) -> str:
         heading = f'<h2><span class="number">{number}</span> {esc(title)}</h2>'

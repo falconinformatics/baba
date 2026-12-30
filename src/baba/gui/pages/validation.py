@@ -231,6 +231,7 @@ class ValidationPage(Page):
             ("Save…", "Save the rules to use them on another file", self.save),
         ):
             button = QPushButton(text)
+            button.setObjectName("accent")
             button.setToolTip(tip)
             button.clicked.connect(lambda _c=False, h=handler: h())
             row.addWidget(button)
@@ -313,6 +314,7 @@ class ValidationPage(Page):
         set_frame(
             self.issues,
             issues if len(issues) else pd.DataFrame({"message": ["No findings, before or after."]}),
+            statistics=True,
         )
         set_frame(
             self.dtypes, pd.DataFrame(report.dtype_changes, columns=["column", "before", "after"])

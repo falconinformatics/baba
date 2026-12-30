@@ -139,9 +139,10 @@ def pair_plot(df: pd.DataFrame, columns: list[str], config: BABAConfig = DEFAULT
         for j, column in enumerate(columns):
             ax = axes[i][j]
             if i == j:
+                present = frame[column].dropna().to_numpy()
                 ax.hist(
-                    frame[column].dropna(),
-                    bins=18,
+                    present,
+                    bins=viz.equal_edges(present, 18).tolist() if present.size else 18,
                     color=viz.SECONDARY,
                     edgecolor="white",
                     linewidth=0.8,

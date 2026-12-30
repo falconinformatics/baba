@@ -55,6 +55,10 @@ class SessionResults:
     operations: list[OperationRecord]
     features: list[FeatureRecord]
     observations: list[str]
+    #: Findings before and after as Quality Inspection counts them; ``issues`` has one entry
+    #: per column, so a finding on three columns counts three times there.
+    findings_before: int = 0
+    findings_after: int = 0
 
     @property
     def status(self) -> str:
@@ -188,8 +192,8 @@ def observe(results: SessionResults) -> list[str]:
     counts = {s: len(results.by_status(s)) for s in (RESOLVED, REMAINING, NEW)}
     if any(counts.values()):
         notes.append(
-            f"Findings: {counts[RESOLVED]} resolved, {counts[REMAINING]} remaining, "
-            f"{counts[NEW]} new."
+            f"Findings, counted for every column: {counts[RESOLVED]} resolved, "
+            f"{counts[REMAINING]} remaining, {counts[NEW]} new."
         )
     serious = [
         i for i in results.issues if i.status != RESOLVED and i.severity in ("high", "medium")

@@ -172,6 +172,7 @@ class ExplorerPage(Page):
         self.profile_panel.setChildrenCollapsible(False)
         self.profile_text = QTextEdit()
         self.profile_text.setReadOnly(True)
+        self.profile_text.document().setDocumentMargin(10)
         self.values_table = make_table_view()
         self.values_table.setToolTip("Double-click a value to show only its rows")
         self.values_table.doubleClicked.connect(
@@ -239,6 +240,12 @@ class ExplorerPage(Page):
         self.profile_panel.hide()
         self.profile_button.setChecked(False)
         self._set_view(engine.query_rows())
+
+    def _on_dataset_loaded(self) -> None:
+        super()._on_dataset_loaded()
+        if self.state.engine is None:  # closed: its rows are not kept in memory
+            self.view_frame = pd.DataFrame()
+            set_frame(self.table, self.view_frame)
 
     def shown_columns(self) -> list[str]:
         return [

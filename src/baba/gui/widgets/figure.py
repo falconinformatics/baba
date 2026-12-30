@@ -9,8 +9,8 @@ from typing import Any
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
-from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QHideEvent, QWheelEvent
+from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QHideEvent, QPaintEvent, QWheelEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -26,7 +26,9 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from baba.eda._hover import hit, is_clickable
+from baba.gui.widgets import motion
 from baba.gui.workers import Worker, start_worker
+from baba.theme import TOKENS
 
 HINT_3D = "Drag to rotate, scroll to zoom, point at a mark for its values."
 ZOOM_RANGE = (0.5, 4.0)
@@ -36,7 +38,34 @@ ROOM_FOR_3D = 1.25
 
 
 class _Canvas(FigureCanvasQTAgg):
-    """A canvas that leaves the mouse wheel to the page unless the chart is 3-D."""
+    """A canvas that draws its chart when it is painted, and only if something has changed.
+
+    Matplotlib draws after every change of size, also of charts on views that are not open;
+    drawing takes a tenth of a second or more and holds up the whole window. The mouse wheel is
+    left to the page unless the chart is 3-D.
+    """
+
+    _outdated = True
+    _drawn_size: tuple[float, float] | None = None
+
+    def _size(self) -> tuple[float, float]:
+        width, height = self.figure.bbox.size
+        return float(width), float(height)
+
+    def draw_idle(self) -> None:
+        if not getattr(self, "_in_resize_event", False):  # a new size is noticed below
+            self._outdated = True
+        self.update()
+
+    def draw(self) -> None:
+        super().draw()
+        self._outdated, self._drawn_size = False, self._size()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        if self._outdated or self._drawn_size != self._size():
+            self._outdated = False
+            super().draw_idle()  # carried out by the next line
+        super().paintEvent(event)
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         if any(ax.name == "3d" for ax in self.figure.axes):
@@ -109,6 +138,7 @@ class FigureWidget(QWidget):
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(10, 10, 10, 10)
         self._canvas: FigureCanvasQTAgg | None = None
+        self._veil: motion.Veil | None = None
         self._token = 0
         self._zoom = 1.0
         self._views: list[tuple[float, float, float]] = []
@@ -158,8 +188,19 @@ class FigureWidget(QWidget):
         self._token += 1  # a chart still being built in the background is out of date now
         self._show_figure(figure)
 
+    def _inner(self) -> QRect:
+        return self.rect().adjusted(6, 6, -6, -6)  # the rounded border stays
+
+    def _appear(self, _event: object = None) -> None:
+        """The new chart is painted: what covers it fades out."""
+        veil, self._veil = self._veil, None
+        if veil is not None and isValid(veil):
+            veil.fade()
+
     def _show_figure(self, figure: Figure) -> None:
         self._drop_canvas()
+        if self._veil is None or not isValid(self._veil) or self._veil.fading:
+            self._veil = motion.reveal(self, self._inner(), TOKENS["bg_surface"])
         canvas = _Canvas(figure)
         self._canvas = canvas
         canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -169,6 +210,7 @@ class FigureWidget(QWidget):
         canvas.mpl_connect("motion_notify_event", self._hover)
         canvas.mpl_connect("axes_leave_event", lambda _e: self.tip.hide())
         canvas.mpl_connect("figure_leave_event", lambda _e: self.tip.hide())
+        canvas.mpl_connect("draw_event", self._appear)
         canvas.mpl_connect("button_press_event", self._press)
         canvas.mpl_connect("button_release_event", self._release)
         spatial: list[Any] = [ax for ax in figure.axes if ax.name == "3d"]
@@ -189,6 +231,8 @@ class FigureWidget(QWidget):
 
         A newer call replaces an older one, whichever finishes first."""
         self._token += 1
+        if self._canvas is not None:  # the old chart stays in view until the new one is ready
+            self._veil = motion.hold(self, self._inner())
         self._drop_canvas()
         self.placeholder.setText("Drawing the chart…")
         self.placeholder.show()
@@ -207,6 +251,7 @@ class FigureWidget(QWidget):
         """Show a message instead of a chart."""
         self._token += 1
         self._drop_canvas()
+        self._appear()
         self.placeholder.setText(text)
         self.placeholder.show()
 

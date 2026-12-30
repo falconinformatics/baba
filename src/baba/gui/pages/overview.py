@@ -125,7 +125,9 @@ class OverviewPage(Page):
         # what the cards above do not say already
         notes = [f"{o.empty_rows:,} fully empty row(s)."] if o.empty_rows else []
         if o.empty_columns:
-            notes.append(f"{len(o.empty_columns):,} fully empty column(s).")
+            named = f" ({', '.join(o.empty_columns[:3])})" if len(o.empty_columns) <= 3 else ""
+            effect = "" if o.complete_rows else ": no row is complete until they are removed"
+            notes.append(f"{len(o.empty_columns):,} fully empty column(s){named}{effect}.")
         if o.type_counts.get(MIXED):
             notes.append(f"{o.type_counts[MIXED]:,} column(s) with mixed value types.")
         self.indicators.setText("  •  ".join(notes))

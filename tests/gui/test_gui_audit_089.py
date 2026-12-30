@@ -60,3 +60,5 @@ def test_reset_is_refused_while_a_task_is_running(
     page.reset_data()
     assert asked == ["asked"]
     assert len(window.state.engine.history) == 0
+    # the reset proposes a new plan: the window must not be closed before that has ended
+    qtbot.waitUntil(lambda: not window.state.tasks.busy, timeout=10000)

@@ -253,6 +253,32 @@ def has_large_integers(series: pd.Series) -> bool:
     )
 
 
+def as_numeric(series: pd.Series, column: str) -> pd.Series:
+    """The column as numbers. An object column that holds nothing but numbers counts as
+    numeric everywhere in Baba, so the numeric operations take it as well."""
+    kind = series.dtype
+    if ptypes.is_object_dtype(kind) and ptypes.infer_dtype(series, skipna=True) in (
+        "integer",
+        "floating",
+        "mixed-integer-float",
+        "decimal",
+    ):
+        numbers = [None if pd.isna(v) else v for v in series.tolist()]
+        whole = all(v is None or isinstance(v, (int, np.integer)) for v in numbers)
+        try:
+            data: Any = (
+                pd.array(numbers, dtype="Int64")
+                if whole
+                else pd.to_numeric(pd.Series(numbers, dtype=object)).to_numpy()
+            )
+            return pd.Series(data, index=series.index, name=series.name)
+        except (OverflowError, TypeError, ValueError):  # whole numbers beyond 64 bits
+            pass
+    elif ptypes.is_numeric_dtype(kind) and not ptypes.is_bool_dtype(kind):
+        return series
+    raise CleaningError(f"Column {column!r} is not numeric (dtype {kind}); convert it first.")
+
+
 def blank_where(series: pd.Series, mask: pd.Series) -> pd.Series:
     """``series`` with missing values where ``mask`` is true and every other value kept.
 

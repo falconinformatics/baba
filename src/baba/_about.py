@@ -34,10 +34,10 @@ PRODUCT_DESCRIPTION = "\n\n".join(PRODUCT_DESCRIPTION_PARAGRAPHS)
 PRODUCT_ICON_SVG = ICON_SVG
 
 #: Release dates shown on the About page, as set by the product owner
-#: (11 December 2026 for the initial release, 27 December 2026 for 0.9.1).
+#: (11 December 2026 for the initial release, 30 December 2026 for 0.9.15).
 #: Update ``LATEST_UPDATE`` with each new release.
 INITIAL_RELEASE = "11 December 2026"
-LATEST_UPDATE = "27 December 2026"
+LATEST_UPDATE = "30 December 2026"
 
 COMPANY_NAME = "Falcon Informatics"
 COMPANY_WEBSITE = "https://falconinformatics.com/"

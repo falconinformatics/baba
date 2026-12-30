@@ -50,11 +50,9 @@ def build_report(
     chosen = _chosen(sections)
     html = Html(simple=simple)
     context = Context(engine, html, include_charts)
-    rows, columns = engine.shape
     generated = datetime.now(timezone.utc).strftime("%d %B %Y, %H:%M UTC").lstrip("0")
-    facts = [("Generated", generated), ("Rows", f"{rows:,}"), ("Columns", f"{columns:,}")]
     remark = "".join(f"<p>{esc(line)}</p>" for line in notes.splitlines() if line.strip())
-    top = html.title(title, facts)
+    top = html.title(title, "Generated", generated)
     parts = "".join(
         html.section(number, section.key, section.title, section.build(context))
         for number, section in enumerate(chosen, start=1)

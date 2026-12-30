@@ -1,4 +1,4 @@
-"""The twelve pages working together: every page on real data, links between pages, and the
+"""The pages working together: every page on real data, links between pages, and the
 rules that protect the data (previews, approvals, undo, overwriting)."""
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ from baba.gui.pages.cleaning import AddOperationDialog
 from baba.gui.pages.report import write_pdf
 from baba.gui.pages.validation import RuleDialog
 from baba.gui.widgets import FigureWidget, chart_queue
-from baba.gui.window import MainWindow
+from baba.gui.window import MainWindow, apply_style
 from baba.validation.rules import ValidationRule
 
 pytestmark = pytest.mark.gui
@@ -123,7 +123,7 @@ def model_frame(view: Any) -> pd.DataFrame:
 
 
 # -- navigation ----------------------------------------------------------------------
-def test_the_twelve_pages_are_in_the_agreed_order(app: Driver) -> None:
+def test_the_pages_are_in_the_agreed_order(app: Driver) -> None:
     names = [app.window.nav.item(i).text() for i in range(app.window.nav.count())]
     assert names == [
         "Import",
@@ -137,9 +137,10 @@ def test_the_twelve_pages_are_in_the_agreed_order(app: Driver) -> None:
         "Results",
         "Report",
         "Export",
+        "Documentation",
         "About",
     ]
-    assert len(PAGE_CLASSES) == 12
+    assert len(PAGE_CLASSES) == 13
 
 
 def test_pages_that_need_data_are_locked_without_it(app: Driver, messy_df: pd.DataFrame) -> None:
@@ -147,9 +148,9 @@ def test_pages_that_need_data_are_locked_without_it(app: Driver, messy_df: pd.Da
         nav = app.window.nav
         return [bool(nav.item(i).flags() & Qt.ItemFlag.ItemIsEnabled) for i in range(nav.count())]
 
-    assert enabled() == [True] + [False] * 10 + [True]
+    assert enabled() == [True] + [False] * 10 + [True] * 2
     app.load(messy_df)
-    assert enabled() == [True] * 12
+    assert enabled() == [True] * 13
 
 
 def test_no_sidebar_label_is_cut_off(app: Driver) -> None:
@@ -230,6 +231,57 @@ def test_loading_over_applied_work_asks_first(
     app.window.open_path(str(messy_csv))
     app.idle()
     assert app.engine is not first
+
+
+def test_clear_closes_the_data_and_resets_the_page(
+    app: Driver, messy_csv: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home: Any = app.show(HomePage)
+    home.select_path(str(messy_csv))
+    home.clear_button.click()  # only chosen: nothing is asked
+    assert home.selected_path is None and home.file_name.text() == ""
+    home.delimiter.setCurrentText("Comma (,)")
+    app.window.open_path(str(messy_csv))
+    app.idle()
+    app.show(ExplorerPage)
+    app.show(HomePage)
+    app.engine.clean()
+    monkeypatch.setattr("baba.gui.pages.home.confirm", lambda *a: False)
+    home.clear_button.click()
+    assert app.window.state.engine is not None  # applied work is never lost without asking
+    monkeypatch.setattr("baba.gui.pages.home.confirm", lambda *a: True)
+    home.clear_button.click()
+    app.idle()
+    assert app.window.state.engine is None
+    assert home.status.text() == "No dataset loaded." and home.info.toPlainText() == ""
+    assert home.delimiter.currentIndex() == 0 and home.preview_box.isHidden()
+    assert not home.process_button.isEnabled() and not home.clear_button.isEnabled()
+    nav = app.window.nav
+    assert not nav.item(1).flags() & Qt.ItemFlag.ItemIsEnabled
+    assert app.window.page(ExplorerPage).view_frame.empty  # its rows are not kept in memory
+    app.window.open_path(str(messy_csv))  # and everything works again
+    app.idle()
+    assert app.engine.shape[0] > 0 and app.errors == []
+
+
+def test_file_details_leave_the_room_to_the_preview(app: Driver, messy_csv: Path) -> None:
+    app.window.open_path(str(messy_csv))
+    app.idle()
+    home: Any = app.show(HomePage)
+    assert home.info.height() <= 170 < home.preview.height()
+    assert home.info.verticalScrollBar().maximum() == 0
+
+
+def test_quality_inspection_fits_the_window(app: Driver) -> None:
+    """The page itself never scrolls, also with many columns."""
+    app.load(pd.DataFrame({f"c{i}": range(i, i + 30) for i in range(40)}))
+    for size in ((1536, 824), (1280, 700)):
+        app.window.resize(*size)
+        page = app.show(QualityPage)
+        for i in range(page.tabs.count()):
+            page.tabs.setCurrentIndex(i)
+            app.idle()
+            assert app.window.page_scroll.verticalScrollBar().maximum() == 0, (size, i)
 
 
 def test_import_shows_a_preview_of_the_file(app: Driver, messy_csv: Path) -> None:
@@ -620,12 +672,18 @@ def test_fitting_the_columns_of_a_wide_table_does_not_read_every_cell(app: Drive
 def test_a_small_window_scrolls_instead_of_squeezing_the_page(
     app: Driver, messy_df: pd.DataFrame, size: tuple[int, int]
 ) -> None:
+    apply_style(QApplication.instance())  # type: ignore[arg-type]  # as users see it
     app.load(messy_df)
     app.window.resize(*size)
     for page_class in PAGE_CLASSES:
         page = app.show(page_class)
-        needed = page.minimumSizeHint()
-        assert page.width() >= needed.width() and page.height() >= needed.height()
+        app.qtbot.wait(50)  # Qt hands a new size from layout to layout, one step at a time
+
+        def fits(page: QWidget = page) -> None:
+            needed = page.minimumSizeHint()
+            assert page.width() >= needed.width() and page.height() >= needed.height()
+
+        app.qtbot.waitUntil(fits, timeout=5000)
     cleaning: Any = app.show(CleaningPage)
     table, box = cleaning.approval_table.geometry(), cleaning.approve_all.geometry()
     assert not table.intersects(box)

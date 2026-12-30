@@ -87,7 +87,7 @@ Add an operation with `plan.add(operation, columns, **parameters)`. Safe operati
 | `fill_value` | approval | required | `value` (required) | Fills missing values with a value you choose. |
 | `fill_missing_category` | approval | required (text) | `label` (`"Missing"`) | Fills missing text with a label. |
 | `replace_with_missing` | approval | required | `values` (required list) | Turns placeholder values such as `"?"`, `-999` or `inf` into missing values. |
-| `map_categories` | approval | required | `mapping` (required dict) | Replaces category values, for example `{"NY": "New York"}`. |
+| `map_categories` | approval | required | `mapping` (required dict) | Replaces category values, for example `{"NY": "New York"}`. For numbers use `replace_values`. |
 | `standardize_case` | approval | required (text) | `case` (`"lower"`; `"upper"`, `"title"`, `"capitalize"`) | Converts text case. |
 | `convert_type` | approval | required | `target` (required: `"numeric"`, `"integer"`, `"string"`, `"boolean"`, `"category"`), `errors` (`"raise"` or `"coerce"`), `thousands_separator` (none), `decimal_separator` (`"."`) | Converts column types. With `errors="raise"` any value that cannot be converted fails the operation; `"coerce"` turns it into a missing value and warns. Infinite values cannot become integers; replace them with missing values first. A separator must stand where a thousands separator can stand (`1,234`, `12,34,567`): with `thousands_separator=","`, the value `1,5` cannot be converted instead of becoming 15. |
 | `parse_dates` | approval | required | `format` (detected; for example `"%d/%m/%Y"`), `errors` (`"raise"` or `"coerce"`) | Converts text to dates. An ambiguous day/month format is never guessed: pass `format`. |

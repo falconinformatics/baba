@@ -297,6 +297,16 @@ def _limit(value: Any, what: str) -> float | None:
     return number
 
 
+def _limits(low: Any, high: Any, what: str) -> tuple[float | None, float | None]:
+    """The limits of a rule; one that no value can keep is refused."""
+    lowest, highest = _limit(low, "min"), _limit(high, "max")
+    if lowest is None and highest is None:
+        raise RuleError(f"{what} needs a minimum, a maximum or both.")
+    if lowest is not None and highest is not None and lowest > highest:
+        raise RuleError(f"{what}: the minimum is greater than the maximum.")
+    return lowest, highest
+
+
 @_rule(
     "not_missing",
     "Missing values",
@@ -337,9 +347,7 @@ def _unique(df: pd.DataFrame, columns: list[str]) -> Outcome:
     defaults={"min": None, "max": None},
 )
 def _range(df: pd.DataFrame, columns: list[str], *, min: Any, max: Any) -> Outcome:
-    low, high = _limit(min, "min"), _limit(max, "max")
-    if low is None and high is None:
-        raise RuleError("Numeric range needs a minimum, a maximum or both.")
+    low, high = _limits(min, max, "Numeric range")
     values = _numbers(df[columns[0]])
     below = values < low if low is not None else pd.Series(False, index=df.index)
     above = values > high if high is not None else pd.Series(False, index=df.index)
@@ -369,14 +377,19 @@ def _date_range(
     present = df[columns[0]].notna()
     unreadable = present & dates.isna()
     bad = unreadable.copy()
+    first, reversed_limits = None, False
     try:
         if min not in (None, ""):
-            bad |= dates < typed_date(min)[0]
+            first = typed_date(min)[0]
+            bad |= dates < first
         if max not in (None, ""):
             last, after = typed_date(max)  # a limit without a time includes that whole day
             bad |= dates >= after if after > last else dates > last
+            reversed_limits = first is not None and first > last
     except (TypeError, ValueError):
         raise RuleError("Limits must be dates such as 2024-01-31.") from None
+    if reversed_limits:
+        raise RuleError("Date range: the earliest date is after the latest date.")
     message = f"{int((bad & ~unreadable).sum()):,} outside the range, "
     return int(present.sum()), bad, message + f"{int(unreadable.sum()):,} not a readable date."
 
@@ -464,9 +477,7 @@ def _data_type(
     defaults={"min": None, "max": None},
 )
 def _text_length(df: pd.DataFrame, columns: list[str], *, min: Any, max: Any) -> Outcome:
-    low, high = _limit(min, "min"), _limit(max, "max")
-    if low is None and high is None:
-        raise RuleError("Text length needs a minimum, a maximum or both.")
+    low, high = _limits(min, max, "Text length")
     bad = pd.Series(False, index=df.index)
     for column in columns:
         series = df[column]
@@ -545,9 +556,7 @@ def _reference(
     defaults={"min": None, "max": None},
 )
 def _row_count(df: pd.DataFrame, columns: list[str], *, min: Any, max: Any) -> Outcome:
-    low, high = _limit(min, "min"), _limit(max, "max")
-    if low is None and high is None:
-        raise RuleError("Number of rows needs a minimum, a maximum or both.")
+    low, high = _limits(min, max, "Number of rows")
     wrong = (low is not None and len(df) < low) or (high is not None and len(df) > high)
     return 1, None, f"The dataset has {len(df):,} rows." if wrong else ""
 

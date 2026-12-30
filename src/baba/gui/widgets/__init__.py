@@ -1,6 +1,7 @@
 """Reusable GUI widgets."""
 
 from baba.gui.widgets.common import (
+    BoxedCheckBox,
     CardGrid,
     DataFrameModel,
     PageTabs,
@@ -8,6 +9,7 @@ from baba.gui.widgets.common import (
     WrapLayout,
     WrappedLabel,
     confirm,
+    fit_rows,
     force_plain_text,
     format_statistic,
     heading,
@@ -22,17 +24,21 @@ from baba.gui.widgets.common import (
     status_label,
 )
 from baba.gui.widgets.figure import FigureWidget, chart_queue
+from baba.gui.widgets.notice import Notice
 
 __all__ = [
+    "BoxedCheckBox",
     "CardGrid",
     "DataFrameModel",
     "FigureWidget",
+    "Notice",
     "PageTabs",
     "SummaryCard",
     "WrapLayout",
     "WrappedLabel",
     "chart_queue",
     "confirm",
+    "fit_rows",
     "force_plain_text",
     "format_statistic",
     "heading",

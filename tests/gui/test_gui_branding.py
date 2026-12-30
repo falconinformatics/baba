@@ -152,6 +152,7 @@ def test_sidebar_labels_and_keyboard_focus(window: MainWindow) -> None:
         "Results",
         "Report",
         "Export",
+        "Documentation",
         "About",
     ]
     assert window.nav.focusPolicy() != Qt.FocusPolicy.NoFocus
@@ -187,7 +188,7 @@ def test_import_page_texts_and_csv_options_row(window: MainWindow) -> None:
         home.note_label.mapTo(home, home.note_label.rect().topLeft()).x()
         > title.mapTo(home, title.rect().topRight()).x()
     )
-    assert home.file_types.text() == "CSV, TSV, TXT, XLSX or XLSM"
+    assert home.file_types.text() == "csv, xlsx, xlsm, txt, tsv"
     joined = " ".join(texts)
     for old in (
         "Everything runs locally",
@@ -202,8 +203,8 @@ def test_import_page_texts_and_csv_options_row(window: MainWindow) -> None:
     assert "QLabel#fileTypes" in qss and "font-size: 8.5pt" in qss
     # encoding and delimiter sit side by side, each with its label as buddy
     labels = {label.text(): label for label in home.findChildren(QLabel) if label.buddy()}
-    assert labels["CSV encoding"].buddy() is home.encoding
-    assert labels["CSV delimiter"].buddy() is home.delimiter
+    assert labels["Encoding"].buddy() is home.encoding
+    assert labels["Delimiter"].buddy() is home.delimiter
     encoding_y = home.encoding.mapTo(home, home.encoding.rect().center()).y()
     delimiter_y = home.delimiter.mapTo(home, home.delimiter.rect().center()).y()
     assert encoding_y == delimiter_y
@@ -296,7 +297,9 @@ def test_pages_present_brand_states(
         "Requires your approval",
         "Review only",
     }
-    assert quality.summary.property("tone") == "warning"
+    # orange only for what is urgent
+    urgent = any(issue.severity == "high" for issue in report.issues)
+    assert (quality.summary.property("tone") == "warning") == urgent
     assert "Recommended correction" in quality.detail.toPlainText()
 
     explorer = _show(qtbot, window, ExplorerPage)
@@ -306,7 +309,7 @@ def test_pages_present_brand_states(
     assert eda.stats_table.model().highlight_missing is False
     eda.column_combo.setCurrentText("age")
     text = eda.column_text.toPlainText()
-    assert "Statistics" in text and "median" in text and "{" not in text
+    assert "Statistics" in text and "Median" in text and "{" not in text
 
     cleaning = _show(qtbot, window, CleaningPage)
     cleaning.run(include_approval=False)
@@ -371,9 +374,11 @@ def test_tiles_tabs_and_chart_picker_styles() -> None:
     title = qss.split("QLabel#cardTitle {", 1)[1].split("}", 1)[0]
     assert "font-size: 9.5pt" in title and "font-weight: 400" in title
     tab = qss.split("QTabBar::tab {", 1)[1].split("}", 1)[0]
-    assert f"border: 1px solid {theme.TOKENS['border']}" in tab  # every tab is a box
+    assert f"border: 1px solid {theme.TOKENS['accent_border']}" in tab  # every tab is a box
+    assert f"background: {theme.TOKENS['accent_bg']}" in tab  # that is not overlooked
     selected = qss.split("QTabBar::tab:selected {", 1)[1].split("}", 1)[0]
     assert f"border: 1px solid {theme.BLUE}" in selected
+    assert f"background: {theme.BLUE}" in selected
     chart = qss.split('QComboBox#chartKind, QComboBox[variant="picker"] {', 1)[1].split("}", 1)[0]
     assert f"border: 1px solid {theme.BLUE}" in chart and theme.TOKENS["selected_soft"] in chart
 
@@ -404,7 +409,7 @@ def test_column_detail_shows_quiet_names_and_clear_values(
             it += 1
         block = block.next()
     assert {"age", "Statistics"} <= set(strong)  # headings and values
-    assert {"Missing", "mean", "median"} <= set(quiet) and not set(quiet) & set(strong)
+    assert {"Missing", "Mean", "Median"} <= set(quiet) and not set(quiet) & set(strong)
     frames = [document.rootFrame(), *document.rootFrame().childFrames()]
     tables = [f.frameFormat() for f in frames if f.frameFormat().isTableFormat()]
     assert len(tables) >= 4 and sum(t.border() > 0 for t in tables) >= 2  # boxed headings
@@ -484,7 +489,8 @@ def test_analyze_tabs_are_organized(
     eda.show_correlation()
     assert eda.corr_table.isHidden()
     assert eda.corr_status.text().startswith("No strong correlations")
-    assert eda.corr_status.property("tone") == "success"
+    assert "Strongest: " in eda.corr_status.text()
+    assert not eda.corr_status.property("tone")  # neither good nor bad
     result.strong_pairs = [("a<b>", "c", 0.912345)]
     eda.show_correlation()
     assert not eda.corr_table.isHidden()

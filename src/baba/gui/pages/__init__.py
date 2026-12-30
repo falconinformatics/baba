@@ -2,6 +2,7 @@
 
 from baba.gui.pages.about import AboutPage
 from baba.gui.pages.cleaning import CleaningPage
+from baba.gui.pages.documentation import DocumentationPage
 from baba.gui.pages.eda import EDAPage
 from baba.gui.pages.explorer import ExplorerPage
 from baba.gui.pages.export import ExportPage
@@ -25,6 +26,7 @@ PAGE_CLASSES = (
     ResultsPage,
     ReportPage,
     ExportPage,
+    DocumentationPage,
     AboutPage,
 )
 
@@ -32,6 +34,7 @@ __all__ = [
     "PAGE_CLASSES",
     "AboutPage",
     "CleaningPage",
+    "DocumentationPage",
     "EDAPage",
     "ExplorerPage",
     "ExportPage",

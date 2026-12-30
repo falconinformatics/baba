@@ -133,9 +133,7 @@ def distribution_change(
     if extreme:
         beyond = [int(((v < shown.min()) | (v > shown.max())).sum()) for v in (old, new)]
         extreme = f"Extreme values not drawn: {beyond[0]:,} original, {beyond[1]:,} current"
-    edges = np.histogram_bin_edges(shown, bins="auto")
-    if len(edges) - 1 > config.histogram_max_bins:
-        edges = np.linspace(shown.min(), shown.max(), config.histogram_max_bins + 1)
+    edges = viz.histogram_edges(shown, config.histogram_max_bins)
     ax = fig.add_subplot()
     for values, color, label, filled in (
         (old, BEFORE, "Original", True),
@@ -243,9 +241,10 @@ def _shape(ax: Any, series: pd.Series, color: str, config: BABAConfig) -> None:
         if values.nunique() > 12:
             data = values.to_numpy() if numeric else values.dt.tz_localize(None).to_numpy()
             if not numeric or not unplottable(data, str(series.name)):
+                count = min(24, config.histogram_max_bins)
                 ax.hist(
                     data,
-                    bins=min(24, config.histogram_max_bins),
+                    bins=viz.equal_edges(data, count).tolist() if numeric else count,
                     color=color,
                     edgecolor="white",
                     linewidth=0.8,

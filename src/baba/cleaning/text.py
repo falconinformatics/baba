@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -95,10 +96,19 @@ def normalize_unicode_spaces(
     return column_outcome(df, out, cols)
 
 
-_CASES = {
+#: What ``str.title`` wrongly starts with a capital: the end of "it's" and of "3rd".
+_NO_WORD_START = re.compile(r"(?<=\w['’])(?:S|T|D|M|Ll|Re|Ve)\b|(?<=\d)(?:St|Nd|Rd|Th)\b")
+
+
+def _title_case(text: str) -> str:
+    """``str.title`` that writes "It's" and "3rd" (names such as "O'Neil" stay as they are)."""
+    return _NO_WORD_START.sub(lambda found: found[0].lower(), text.title())
+
+
+_CASES: dict[str, Callable[[str], str]] = {
     "lower": str.lower,
     "upper": str.upper,
-    "title": str.title,
+    "title": _title_case,
     "capitalize": str.capitalize,
 }
 
@@ -137,7 +147,9 @@ def standardize_case(df: pd.DataFrame, columns: list[str], case: str = "lower") 
 
 def _verify_mapping(df: pd.DataFrame, columns: list[str], params: dict[str, Any]) -> list[str]:
     mapping = params.get("mapping") or {}
-    keys = {k for k, v in mapping.items() if k != v}
+    # A value that is also the result of another replacement (A -> B, B -> A) may be there
+    results = {str(v) for v in mapping.values()}
+    keys = {k for k, v in mapping.items() if k != v and str(k) not in results}
     bad = [c for c in columns if c in df.columns and df[c].isin(list(keys)).any()]
     return [f"Unmapped values remain in: {', '.join(bad)}"] if bad else []
 
@@ -156,6 +168,12 @@ def map_categories(
 ) -> OperationOutcome:
     require(isinstance(mapping, dict) and bool(mapping), "mapping must be a non-empty dict.")
     cols = check_columns(df, columns)
+    for col in cols:
+        require(
+            bool(is_text_like(df[col]) or df[col].isna().all()),
+            f"Column {col!r} is not a text or category column; use replace_values for numbers "
+            "and other types.",
+        )
     out = df.copy()
     lookup = {str(k): v for k, v in mapping.items()}
     for col in cols:

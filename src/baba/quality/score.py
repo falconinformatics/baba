@@ -140,12 +140,12 @@ def cell_flags(ctx: CheckContext, name: str, report: QualityReport) -> CellFlags
     invalid = np.zeros(n, dtype=bool)
     odd = np.zeros(n, dtype=bool)
     if info.semantic_type in (CATEGORICAL, MIXED) and is_text_like(series):
+        texts = ctx.texts(name)  # fewer than the present values where some are no text
         is_text = (
             series.map(lambda v: isinstance(v, str)).to_numpy(dtype=bool)
-            if info.semantic_type == MIXED
+            if info.semantic_type == MIXED or len(texts) != n - missing.sum()
             else ~missing
         )
-        texts = ctx.texts(name)
         stripped = texts.str.strip()
         blank = stripped == ""
         missing = missing | _in_index(blank, series.index, is_text)

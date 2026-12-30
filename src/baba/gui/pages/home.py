@@ -6,8 +6,8 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QDragEnterEvent, QDropEvent, QKeySequence, QShortcut
+import pandas as pd
+from PySide6.QtGui import QDragEnterEvent, QDropEvent, QKeySequence, QResizeEvent, QShortcut
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
-    QSplitter,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -47,33 +46,47 @@ DELIMITERS = {
     "Tab": "\t",
     "Pipe (|)": "|",
 }
+NO_DATASET = "No dataset loaded."
 #: Header handling of CSV/TXT files: label -> ``header`` option of the reader.
 HEADERS = {"Auto-detect": "auto", "First row": "first_row", "None": "none"}
 #: Rows of the preview below the file details.
 PREVIEW_ROWS = 100
+#: The last detail of the file itself; the details after it say how the file was read.
+SIZE_DETAIL = "Rows × columns"
+#: Largest height of the file details: many import notes scroll, the preview keeps its room.
+DETAILS_MAX_HEIGHT = 170
+#: Largest height of a widget in Qt (not exported by PySide6).
+QWIDGETSIZE_MAX = 16777215
 FILE_FILTER = (
     "Data files (*.csv *.tsv *.txt *.xlsx *.xlsm);;CSV (*.csv *.tsv *.txt);;Excel (*.xlsx *.xlsm)"
 )
 
 
 def file_details_html(details: list[tuple[str, str]], notes: list[str]) -> str:
-    """The loaded file's details as a quiet two-column table, then any import notes.
+    """The loaded file's details side by side on one or two lines, then any import notes.
 
     Paths, sheet names and notes come from the user's file, so every value is escaped
     and is shown literally, never interpreted as markup.
     """
-    cell = "padding:3px 0;"
-    muted = TOKENS["text_secondary"]
-    rows = "".join(
-        f'<tr><td style="{cell} color:{muted}; padding-right:24px;">{escape(label)}:</td>'
-        f'<td style="{cell}">{escape(value)}</td></tr>'
-        for label, value in details
-    )
-    parts = [f'<table cellspacing="0" cellpadding="0">{rows}</table>']
+    muted, strong = TOKENS["text_secondary"], TOKENS["text"]
+    names = [label for label, _ in details]
+    # what the file is on the first line, how it was read on the second
+    first = names.index(SIZE_DETAIL) + 1 if SIZE_DETAIL in names else len(names)
+    parts = []
+    for line in (details[:first], details[first:]):
+        pairs = (
+            f'<span style="color:{muted}">{escape(label)}:</span>&nbsp;&nbsp;'
+            f'<span style="color:{strong}">{escape(value)}</span>'
+            for label, value in line
+        )
+        if line:
+            parts.append(
+                f'<p style="margin:0 0 8px 0">{"&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ".join(pairs)}</p>'
+            )
     if notes:
         items = "".join(f"<li>{escape(note)}</li>" for note in notes)
         parts.append(
-            f'<p style="font-weight:600; margin-top:14px;">Import notes:</p>'
+            f'<p style="font-weight:600; margin-top:4px;">Import notes:</p>'
             f'<ul style="margin-top:2px;">{items}</ul>'
         )
     return "".join(parts)
@@ -108,17 +121,22 @@ class HomePage(Page):
         self.process_button.setToolTip("Import the chosen file")
         self.process_button.setEnabled(False)  # until a file is chosen
         self.process_button.clicked.connect(self.process)
-        self.file_types = QLabel("CSV, TSV, TXT, XLSX or XLSM")
+        self.clear_button = QPushButton("Clear")
+        self.clear_button.setToolTip("Close the data and start again with an empty page")
+        self.clear_button.setEnabled(False)  # until there is something to clear
+        self.clear_button.clicked.connect(self.clear)
+        self.file_types = QLabel("csv, xlsx, xlsm, txt, tsv")
         self.file_types.setObjectName("fileTypes")
-        # Browse, file name and Process side by side; the file types stand below the name.
+        # Browse, file name, Process and Clear side by side; the file types stand below the name.
         open_grid = QGridLayout()
         open_grid.setHorizontalSpacing(16)
         open_grid.setVerticalSpacing(4)
         open_grid.addWidget(self.browse_button, 0, 0)
         open_grid.addWidget(self.file_name, 0, 1)
         open_grid.addWidget(self.process_button, 0, 2)
+        open_grid.addWidget(self.clear_button, 0, 3)
         open_grid.addWidget(self.file_types, 1, 1)
-        open_grid.setColumnStretch(3, 1)
+        open_grid.setColumnStretch(4, 1)
         self.layout_.addLayout(open_grid)
         open_shortcut = QShortcut(QKeySequence(QKeySequence.StandardKey.Open), self)
         open_shortcut.activated.connect(self.browse)
@@ -143,12 +161,12 @@ class HomePage(Page):
         self._csv_options = [
             (combo, combo.toolTip()) for combo in (self.encoding, self.delimiter, self.header)
         ]
-        # CSV encoding, delimiter and header side by side on one row.
+        # Encoding, delimiter and header side by side on one row.
         row = QHBoxLayout()
         for text, combo in (
-            ("CSV encoding", self.encoding),
-            ("CSV delimiter", self.delimiter),
-            ("CSV header", self.header),
+            ("Encoding", self.encoding),
+            ("Delimiter", self.delimiter),
+            ("Header", self.header),
         ):
             label = QLabel(text)
             label.setBuddy(combo)
@@ -160,7 +178,7 @@ class HomePage(Page):
         row.addStretch(1)
         self.layout_.addLayout(row)
 
-        self.status = status_label("No dataset loaded.")
+        self.status = status_label(NO_DATASET)
         self.layout_.addWidget(self.status)
         self.info = QTextEdit()
         self.info.setReadOnly(True)
@@ -176,12 +194,9 @@ class HomePage(Page):
         preview_layout.addWidget(self.preview_label)
         preview_layout.addWidget(self.preview, 1)
         self.preview_box.hide()
-        splitter = QSplitter(Qt.Orientation.Vertical)
-        splitter.setChildrenCollapsible(False)
-        splitter.addWidget(self.info)
-        splitter.addWidget(self.preview_box)
-        splitter.setSizes([240, 300])
-        self.layout_.addWidget(splitter, 1)
+        # The details are only as high as their text; the preview gets the rest of the page.
+        self.layout_.addWidget(self.info, 1)
+        self.layout_.addWidget(self.preview_box, 4)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
         urls = event.mimeData().urls()
@@ -208,10 +223,51 @@ class HomePage(Page):
         self.file_name.setToolTip(path)
         self.file_name.setCursorPosition(0)
         self.process_button.setEnabled(True)
+        self.clear_button.setEnabled(True)
         excel = Path(path).suffix.lower() in EXCEL_EXTENSIONS
         for combo, tip in self._csv_options:  # an Excel file knows all three itself
             combo.setEnabled(not excel)
             combo.setToolTip("Only for CSV and text files" if excel else tip)
+
+    def _fit_info(self) -> None:
+        """Make the details as high as their text, up to ``DETAILS_MAX_HEIGHT``."""
+        if self.state.engine is None:  # nothing below it yet: it fills the page
+            self.info.setMinimumHeight(0)
+            self.info.setMaximumHeight(QWIDGETSIZE_MAX)
+            return
+        frame = 2 * self.info.frameWidth()
+        needed = round(self.info.document().size().height()) + frame
+        self.info.setFixedHeight(min(needed, DETAILS_MAX_HEIGHT))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit_info()
+
+    def clear(self) -> None:
+        """Forget the chosen file, close the dataset and reset the reading options."""
+        if self.state.tasks.busy:
+            self.state.message.emit("Please wait for the current task to finish.")
+            return
+        if not self._may_replace(
+            "Close the current dataset?", "Closing the dataset discards them.", "Close it"
+        ):
+            return
+        self.selected_path = None
+        self.file_name.clear()
+        self.file_name.setToolTip("")
+        self.process_button.setEnabled(False)
+        self.clear_button.setEnabled(False)
+        for combo, tip in self._csv_options:
+            combo.setCurrentIndex(0)
+            combo.setEnabled(True)
+            combo.setToolTip(tip)
+        self.status.setText(NO_DATASET)
+        set_tone(self.status, None)
+        self.info.clear()
+        set_frame(self.preview, pd.DataFrame())
+        self.preview_box.hide()
+        self.state.clear()
+        self._fit_info()
 
     def process(self) -> None:
         """Import the chosen file (again, with the current encoding and delimiter)."""
@@ -231,7 +287,7 @@ class HomePage(Page):
             try:
                 sheets = list_sheets(path)
             except BABAError as exc:
-                self.state.error.emit(str(exc))
+                self._failed(str(exc))
                 return None
             if len(sheets) > 1:
                 sheet = self.choose_sheet(sheets)
@@ -250,18 +306,18 @@ class HomePage(Page):
                 options["header"] = HEADERS[self.header.currentText()]
         return options
 
-    def _may_replace(self) -> bool:
-        """Loading a file ends the current session: ask when work would be lost."""
+    def _may_replace(self, title: str, consequence: str, action: str) -> bool:
+        """Leaving the dataset ends the current session: ask when work would be lost."""
         engine = self.state.engine
         if engine is None or not (len(engine.history) or engine.feature_history):
             return True
         return confirm(
             self,
-            "Replace the current dataset?",
+            title,
             f"{len(engine.history)} cleaning step(s) and {len(engine.feature_history)} feature "
-            "step(s) were applied to the current dataset. Loading another file discards them. "
+            f"step(s) were applied to the current dataset. {consequence} "
             "Export first if you want to keep the result.",
-            "Load the file",
+            action,
         )
 
     def open_path(self, path: str) -> None:
@@ -272,7 +328,9 @@ class HomePage(Page):
                 f"{', '.join(SUPPORTED_EXTENSIONS)}"
             )
             return
-        if not self._may_replace():
+        if not self._may_replace(
+            "Replace the current dataset?", "Loading another file discards them.", "Load the file"
+        ):
             return
         options = self.read_options(path)
         if options is None:
@@ -299,7 +357,7 @@ class HomePage(Page):
             ("File", str(info.path)),
             ("Format", info.source_type.upper()),
             ("Size", format_bytes(info.file_size_bytes or 0)),
-            ("Rows × columns", f"{rows:,} × {cols}"),
+            (SIZE_DETAIL, f"{rows:,} × {cols}"),
         ]
         if info.encoding:
             details.append(("Encoding", info.encoding))
@@ -316,7 +374,7 @@ class HomePage(Page):
         )
         set_frame(self.preview, frame, highlight_missing=True)
         self.preview_box.show()
-        self.state.message.emit(f"Loaded {rows:,} rows × {cols} columns")
+        self._fit_info()
 
     def _failed(self, message: str) -> None:
         self.status.setText("Loading failed. " + message)

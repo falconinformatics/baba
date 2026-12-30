@@ -61,7 +61,7 @@ def show(qtbot, win: MainWindow, cls: type) -> object:  # type: ignore[no-untype
 
 def test_startup_and_navigation_guard(window: MainWindow) -> None:
     assert window.page_names()[0] == "Import dataset"
-    assert len(window.pages) == 12  # eleven workflow pages + About
+    assert len(window.pages) == 13  # eleven workflow pages, Documentation and About
     window.nav.setCurrentRow(3)
     assert window.stack.currentWidget() is window.page(HomePage)
     assert not (window.nav.item(1).flags() & Qt.ItemFlag.ItemIsEnabled)
@@ -178,6 +178,21 @@ def test_load_error_is_reported(qtbot, window: MainWindow, tmp_path: Path) -> No
     assert "Unsupported" in window.errors[-1]  # type: ignore[attr-defined]
 
 
+def test_a_damaged_workbook_replaces_the_status_of_the_file_before(
+    qtbot,
+    window: MainWindow,
+    tmp_path: Path,  # type: ignore[no-untyped-def]
+) -> None:
+    (tmp_path / "empty.csv").write_text("")
+    (tmp_path / "damaged.xlsx").write_text("no workbook")
+    for name in ("empty.csv", "damaged.xlsx"):
+        window.open_path(str(tmp_path / name))
+        wait_idle(qtbot, window)
+    status = window.page(HomePage).status.text()  # type: ignore[attr-defined]
+    assert "damaged.xlsx" in status and "empty.csv" not in status
+    assert len(window.errors) == 2  # type: ignore[attr-defined]
+
+
 def test_busy_runner_rejects_duplicate_tasks(qtbot, window: MainWindow) -> None:  # type: ignore[no-untyped-def]
     import threading
 
@@ -218,4 +233,4 @@ def test_smoke_entry_point() -> None:
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
-    assert "Baba GUI smoke test OK: 12 pages" in proc.stdout
+    assert "Baba GUI smoke test OK: 13 pages" in proc.stdout

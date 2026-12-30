@@ -32,6 +32,9 @@ PySide6-Essentials is a normal runtime dependency, so the GUI is always installe
 | `src/baba/theme.py` | design tokens: the official palette and every colour used by the GUI stylesheet, the charts and the HTML report |
 | `src/baba/assets/`, `src/baba/_brand.py` | packaged official logo and icon (SVG + PNG), the Falcon Informatics logo and the tagline, used by the GUI |
 | `src/baba/_about.py` | product, company, author and licence details shown on the About page |
+| `src/baba/gui/guide.py` | the texts of the Documentation page; change them together with the controls they name (a test checks the names) |
+| `src/baba/gui/widgets/article.py` | the parts a topic of the Documentation page is built from (steps, tables, notes, cards) |
+| `src/baba/gui/widgets/motion.py` | every animation: the new content is in place at once and a picture of the old one fades out above it; off without a screen and when Windows shows no animations |
 | `src/baba/gui/titlebar.py` | the custom Windows title bar (native resizing, snapping and window controls are kept) |
 | `src/baba/gui/resources/` | Qt stylesheet template (`style.qss`, filled from `baba.theme`) and small UI icons |
 | `branding/source/` | the official logo and icon artwork as supplied (kept unchanged) |
@@ -152,7 +155,7 @@ local file resolves the same dependencies as `pip install baba` from PyPI.
 4. Build from a clean checkout (`rm -rf dist build src/*.egg-info`, then `python -m build`),
    run `twine check --strict dist/*` and the clean-environment checks above.
 5. Tag the release commit on `main` and push the tag, for example
-   `git tag -a v0.9.1 -m "Baba v0.9.1"` then `git push origin v0.9.1`. Pushing a tag that
+   `git tag -a v0.9.15 -m "Baba v0.9.15"` then `git push origin v0.9.15`. Pushing a tag that
    starts with `v` runs the **Publish to PyPI** workflow
    (`.github/workflows/publish.yml`), which publishes automatically with PyPI Trusted
    Publishing (no API token). The workflow checks that the tag equals
