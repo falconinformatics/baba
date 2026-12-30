@@ -10,6 +10,7 @@ import pandas as pd
 from pandas.api import types as ptypes
 
 from baba._numbers import shown_value
+from baba._series import is_finite
 from baba.cleaning.base import (
     APPROVAL,
     OperationOutcome,
@@ -397,7 +398,7 @@ def impute_by_group(
     for col in cols:
         require(_is_number(df[col]), f"Column {col!r} is not numeric.")
         values = df[col].astype("float64")
-        finite = values.where(np.isfinite(values))
+        finite = values.where(is_finite(values))
         fill = finite.groupby(df[group_by]).transform(statistic)
         needed = values.isna()
         if not needed.any():

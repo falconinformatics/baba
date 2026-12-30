@@ -12,6 +12,7 @@ from typing import Any, Literal, cast
 import numpy as np
 import pandas as pd
 
+from baba._series import is_finite, is_infinite
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.inference import NUMERIC, ColumnTypeInfo, infer_types
 from baba.eda.statistics import arithmetic_overflows
@@ -94,7 +95,7 @@ def outlier_bounds(
     values: pd.Series, method: OutlierMethod, config: BABAConfig = DEFAULT_CONFIG
 ) -> tuple[float, float] | str:
     """Lower/upper bounds for ``values`` or a string explaining why none apply."""
-    finite = values[np.isfinite(values)]
+    finite = values[is_finite(values)]
     n = len(finite)
     if n < config.min_obs_outliers:
         return f"fewer than {config.min_obs_outliers} finite values"
@@ -136,7 +137,7 @@ def detect_column_outliers(
     if isinstance(bounds, str):
         return ColumnOutliers(col, method, 0, 0.0, None, None, [], applicable=False, reason=bounds)
     lower, upper = bounds
-    finite = values[np.isfinite(values)]
+    finite = values[is_finite(values)]
     mask = (finite < lower) | (finite > upper)
     count = int(mask.sum())
     result = ColumnOutliers(
@@ -148,7 +149,7 @@ def detect_column_outliers(
         upper=upper,
         indexes=list(finite.index[mask][: config.max_outlier_indexes]),
     )
-    inf_count = int(np.isinf(values).sum())
+    inf_count = int(is_infinite(values).sum())
     if inf_count:
         result.notes.append(f"{inf_count} infinite value(s) excluded.")
     if method == "zscore":

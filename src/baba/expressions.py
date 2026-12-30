@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 from pandas.api import types as ptypes
 
+from baba._series import is_finite
 from baba.exceptions import BABAError, ColumnNotFoundError
 
 _BACKTICK = re.compile(r"`([^`]+)`")
@@ -49,7 +50,7 @@ def _number(value: Any) -> Any:
 def _finite(value: Any) -> Any:
     """Undefined results (infinity from finite operands) become missing."""
     if isinstance(value, pd.Series):
-        return value.where(np.isfinite(value))
+        return value.where(is_finite(value))
     return value if np.isfinite(value) else float("nan")
 
 

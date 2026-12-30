@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from baba._series import is_finite
 from baba._unicode import ANY_INVISIBLE_RE, has_invisible
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.inference import (
@@ -869,7 +870,7 @@ def check_suspicious_values(ctx: CheckContext) -> list[QualityIssue]:
 
 
 def _numeric_sentinels(values: pd.Series) -> list[float]:
-    finite = values[np.isfinite(values)]
+    finite = values[is_finite(values)]
     if len(finite) < 10:
         return []
     present = [s for s in NUMERIC_SENTINELS if (finite == s).any()]

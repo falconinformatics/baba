@@ -12,6 +12,7 @@ import pandas as pd
 from pandas.api import types as ptypes
 
 from baba._numbers import shown_value, significant
+from baba._series import is_finite
 from baba.exceptions import ColumnNotFoundError
 from baba.expressions import evaluate, evaluate_condition
 from baba.features.base import (
@@ -133,7 +134,7 @@ LOGS: dict[str, Callable[[Any], Any]] = {
 
 
 def _undefined_to_missing(values: pd.Series) -> pd.Series:
-    return values.where(np.isfinite(values))
+    return values.where(is_finite(values))
 
 
 @feature(

@@ -35,6 +35,7 @@ import pandas as pd
 import pandas.api.types as ptypes
 
 from baba._numbers import plain_float
+from baba._series import is_finite
 from baba.exceptions import BABAError, ExportError
 
 EXCEL_MAX_ROWS = 1_048_576
@@ -424,7 +425,7 @@ _PLAIN_FLOAT_MAX = 1e16
 
 
 def _integral(values: pd.Series) -> bool:
-    finite = values[np.isfinite(values)]
+    finite = values[is_finite(values)]
     return len(finite) == len(values) and bool((finite == np.floor(finite)).all())
 
 
@@ -456,7 +457,7 @@ def _written_form(
         return series.astype("Int64"), None
     if kind == "decimal":
         places = int(spec.get("places", 0))  # type: ignore[union-attr]
-        finite = values[np.isfinite(values)]
+        finite = values[is_finite(values)]
         texts = finite.map(lambda v: f"{v:.{places}f}")
         if len(finite) == len(values) and (texts.astype(float) == finite).all():
             out = series.astype(object)
@@ -470,7 +471,7 @@ def _plain_floats(series: pd.Series) -> pd.Series | None:
     if not ptypes.is_float_dtype(series.dtype):
         return None
     magnitude = series.abs()
-    needs = series.notna() & np.isfinite(series) & (series != 0)
+    needs = series.notna() & is_finite(series) & (series != 0)
     needs &= (magnitude < _PLAIN_FLOAT_MIN) | (magnitude >= _PLAIN_FLOAT_MAX)
     if not needs.any():
         return None

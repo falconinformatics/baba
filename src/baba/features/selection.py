@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from baba._numbers import significant
+from baba._series import is_finite
 from baba.eda.inference import BOOLEAN, CATEGORICAL, NUMERIC
 from baba.exceptions import ColumnNotFoundError
 from baba.features.base import FeatureError
@@ -92,7 +93,7 @@ def _codes(series: pd.Series, *, continuous: bool, bins: int = 10) -> np.ndarray
     ``-1`` marks missing values."""
     if continuous:
         values = pd.to_numeric(series, errors="coerce").astype("float64")
-        values = values.where(np.isfinite(values))
+        values = values.where(is_finite(values))
         if values.nunique() > bins:
             edges = np.unique(np.nanquantile(values, np.linspace(0, 1, bins + 1)[1:-1]))
             codes = np.searchsorted(edges, values.to_numpy(), side="right")

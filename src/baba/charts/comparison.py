@@ -11,6 +11,7 @@ from matplotlib.patches import Patch
 from pandas.api import types as ptypes
 
 from baba import theme
+from baba._series import is_finite
 from baba.charts._base import (
     bar_size,
     category_label,
@@ -237,7 +238,7 @@ def _shape(ax: Any, series: pd.Series, color: str, config: BABAConfig) -> None:
         values = series.dropna()
         if numeric:
             values = values.astype("float64")
-            values = values[np.isfinite(values)]
+            values = values[is_finite(values)]
         if values.nunique() > 12:
             data = values.to_numpy() if numeric else values.dt.tz_localize(None).to_numpy()
             if not numeric or not unplottable(data, str(series.name)):

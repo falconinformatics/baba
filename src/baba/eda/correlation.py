@@ -12,6 +12,7 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
+from baba._series import is_finite
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.inference import NUMERIC, ColumnTypeInfo, infer_types
 from baba.eda.statistics import arithmetic_overflows
@@ -85,7 +86,7 @@ def numeric_frame(
         if info.semantic_type != NUMERIC:
             continue
         values = pd.to_numeric(df[name], errors="coerce").astype("float64")
-        values = values.where(np.isfinite(values))
+        values = values.where(is_finite(values))
         if values.nunique(dropna=True) <= 1:
             excluded[name] = "constant or no finite values"
             continue

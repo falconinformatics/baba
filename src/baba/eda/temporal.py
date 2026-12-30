@@ -6,10 +6,10 @@ ambiguous (day/month order unknown) is refused rather than guessed.
 
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 from pandas.api import types as ptypes
 
+from baba._series import is_finite
 from baba.eda.inference import ColumnTypeInfo
 from baba.exceptions import BABAError
 
@@ -119,7 +119,7 @@ def trend(
     if aggregation not in AGGREGATIONS:
         raise BABAError(f"Unknown aggregation {aggregation!r}; use {', '.join(AGGREGATIONS)}.")
     numbers = pd.to_numeric(values, errors="coerce").astype("float64")
-    keep = dates.notna() & numbers.notna() & np.isfinite(numbers)
+    keep = dates.notna() & numbers.notna() & is_finite(numbers)
     empty = pd.DataFrame({"value": [], "observations": []}, dtype=float)
     if not keep.any():
         return empty

@@ -12,6 +12,7 @@ from matplotlib.ticker import MaxNLocator
 
 from baba import theme
 from baba._numbers import category_label, format_statistic, significant
+from baba._series import is_finite
 from baba.config import BABAConfig
 from baba.eda import visualization as viz
 from baba.eda._hover import tag, tag_bars
@@ -50,7 +51,7 @@ QUALITY = viz.matplotlib.colors.LinearSegmentedColormap.from_list(
 def numbers(df: pd.DataFrame, column: str) -> pd.Series:
     """A column as float64 with infinite values as missing."""
     values = pd.to_numeric(df[column], errors="coerce").astype("float64")
-    return values.where(np.isfinite(values))
+    return values.where(is_finite(values))
 
 
 def unplottable(values: np.ndarray, name: str) -> str | None:

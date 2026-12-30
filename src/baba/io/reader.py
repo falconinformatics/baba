@@ -27,6 +27,7 @@ import pandas as pd
 import pandas.api.types as ptypes
 
 from baba._numbers import loses_digits
+from baba._series import is_finite, is_infinite
 from baba.exceptions import (
     BABAError,
     DataLoadError,
@@ -569,7 +570,7 @@ def _infer_column(series: pd.Series, name: str, info: SourceInfo) -> tuple[pd.Se
         if has_gaps:
             info.column_formats[name] = {"kind": "integer"}
         return _place(numbers, series.index), ""
-    if bool((np.isinf(numbers) & stripped.str.contains(r"\d", regex=True)).any()):
+    if bool((is_infinite(numbers) & stripped.str.contains(r"\d", regex=True)).any()):
         return series, "kept"  # written as a number, but larger than any float
     note = ""
     plain = stripped.str.fullmatch(_PLAIN_NUMBER)
@@ -886,7 +887,7 @@ def _record_integer_columns(df: pd.DataFrame, info: SourceInfo) -> None:
             continue
         values = series.dropna()
         if len(values) < len(series) and len(values):
-            whole = bool(np.isfinite(values).all()) and bool((values == np.floor(values)).all())
+            whole = bool(is_finite(values).all()) and bool((values == np.floor(values)).all())
             if whole and bool((values.abs() < MAX_EXACT_FLOAT_INT).all()):
                 info.column_formats[str(name)] = {"kind": "integer"}
 

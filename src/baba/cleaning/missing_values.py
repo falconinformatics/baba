@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 from pandas.api import types as ptypes
 
+from baba._series import is_finite, is_infinite
 from baba.cleaning.base import (
     APPROVAL,
     OperationOutcome,
@@ -66,10 +67,10 @@ def _impute(df: pd.DataFrame, columns: list[str], statistic: str) -> OperationOu
     for col in cols:
         series = as_numeric(df[col], col)
         finite = pd.to_numeric(series, errors="coerce").astype("float64")
-        finite = finite[np.isfinite(finite)]
+        finite = finite[is_finite(finite)]
         if finite.empty:
             raise CleaningError(f"Column {col!r} has no finite values to compute a {statistic}.")
-        if np.isinf(pd.to_numeric(series, errors="coerce").astype("float64")).any():
+        if is_infinite(pd.to_numeric(series, errors="coerce").astype("float64")).any():
             warnings.append(f"{col!r}: infinite values are not missing and were left unchanged.")
         value: float = float(finite.mean()) if statistic == "mean" else float(finite.median())
         if ptypes.is_integer_dtype(series.dtype) and has_large_integers(series):

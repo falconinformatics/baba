@@ -6,10 +6,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
 import pandas as pd
 
 from baba._numbers import significant
+from baba._series import is_finite
 from baba.config import DEFAULT_CONFIG, BABAConfig
 from baba.eda.inference import MIXED, NUMERIC, ColumnTypeInfo, infer_types
 from baba.eda.outliers import detect_outliers
@@ -282,7 +282,7 @@ def validate_cleaning(
 def _distribution_shift(before: pd.Series, after: pd.Series, col: str) -> list[str]:
     b = pd.to_numeric(before, errors="coerce").astype("float64")
     a = pd.to_numeric(after, errors="coerce").astype("float64")
-    b, a = b[np.isfinite(b)], a[np.isfinite(a)]
+    b, a = b[is_finite(b)], a[is_finite(a)]
     if len(b) < 2 or len(a) < 2:
         return []
     std_b, std_a = float(b.std()), float(a.std())

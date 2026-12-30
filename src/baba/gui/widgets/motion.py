@@ -124,6 +124,13 @@ class Veil(QWidget):
         self.show()
         self.raise_()
 
+    def fade_after(self, wait: int) -> None:
+        """Start to fade out in ``wait`` milliseconds, unless it is gone by then."""
+        timer = QTimer(self)  # singleShot() takes no owner before Qt for Python 6.7
+        timer.setSingleShot(True)
+        timer.timeout.connect(self.fade)
+        timer.start(wait)
+
     def fade(self) -> None:
         """Start to fade out (once)."""
         area = self.parentWidget()
@@ -187,7 +194,7 @@ def fade_from(area: QWidget, picture: QPixmap) -> None:
     _clear(area)
     veil = Veil(area, picture, FADE, still=True)
     # a moment later every part of the new content has its place and size
-    QTimer.singleShot(FRAME, veil, veil.fade)
+    veil.fade_after(FRAME)
 
 
 def crossfade(area: QWidget, change: Callable[[], None]) -> None:
@@ -205,7 +212,7 @@ def hold(area: QWidget, rect: QRect) -> Veil | None:
     picture = area.grab(rect)
     _clear(area)
     veil = Veil(area, picture, FADE, rect)
-    QTimer.singleShot(HOLD, veil, veil.fade)
+    veil.fade_after(HOLD)
     return veil
 
 

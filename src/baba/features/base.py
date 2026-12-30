@@ -21,6 +21,7 @@ from pandas.api import types as ptypes
 
 from baba import _json
 from baba._numbers import shown_value
+from baba._series import is_finite
 from baba.exceptions import BABAError, ColumnNotFoundError
 
 #: Groups in the order they are listed.
@@ -267,7 +268,7 @@ def numbers(df: pd.DataFrame, column: str) -> pd.Series:
             "Cleaning page first."
         )
     values = series.astype("float64")
-    return values.where(np.isfinite(values))
+    return values.where(is_finite(values))
 
 
 def number(value: Any, label: str, *, whole: bool = False) -> float:
